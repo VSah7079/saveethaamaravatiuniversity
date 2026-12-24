@@ -44,7 +44,17 @@ if (process.env.NODE_ENV !== "production") {
 }
 const sessionCookieName = "sau_student_session";
 const adminSessionCookieName = "sau_admin_session";
-const sessionDurationMs = 8 * 60 * 60 * 1000;
+const parsedSessionHours = Number(process.env.SESSION_HOURS);
+const sessionHours = Number.isFinite(parsedSessionHours) && parsedSessionHours >= 1 && parsedSessionHours <= 168
+  ? parsedSessionHours
+  : 8;
+const parsedIdleMinutes = Number(process.env.IDLE_TIMEOUT_MINUTES);
+const idleTimeoutMinutes = Number.isFinite(parsedIdleMinutes) && parsedIdleMinutes >= 5 && parsedIdleMinutes <= 480
+  ? parsedIdleMinutes
+  : 30;
+const sessionDurationMs = sessionHours * 60 * 60 * 1000;
+const idleTimeoutMs = idleTimeoutMinutes * 60 * 1000;
+const activityTouchIntervalMs = 60 * 1000;
 const loginWindowMs = 15 * 60 * 1000;
 const maxLoginAttempts = 12;
 const sessionCookieOptions = [
@@ -112,11 +122,39 @@ function getSessionToken(request, cookieName = sessionCookieName) {
   return "";
 }
 
-function setSessionCookie(response, token, cookieName = sessionCookieName, maxAgeSeconds = sessionDurationMs / 1000) {
+function setSessionCookie(response, token, cookieName = sessionCookieName, maxAgeSeconds = Math.floor(sessionDurationMs / 1000)) {
+  const safeMaxAge = Math.max(0, Math.floor(maxAgeSeconds));
   response.append(
     "Set-Cookie",
-    `${cookieName}=${token}; ${sessionCookieOptions.join("; ")}; Max-Age=${maxAgeSeconds}`,
+    `${cookieName}=${token}; ${sessionCookieOptions.join("; ")}; Max-Age=${safeMaxAge}`,
   );
+}
+
+function getEffectiveSessionExpiry(session, nowMs = Date.now()) {
+  const absoluteExpiresAt = new Date(session.expiresAt).getTime();
+  const lastActiveMs = new Date(session.lastActiveAt ?? session.updatedAt ?? session.createdAt ?? nowMs).getTime();
+  const idleExpiresAt = lastActiveMs + idleTimeoutMs;
+  return {
+    absoluteExpiresAt,
+    idleExpiresAt,
+    effectiveExpiresAt: Math.min(absoluteExpiresAt, idleExpiresAt),
+    lastActiveMs,
+  };
+}
+
+function isPassiveSessionCheck(request) {
+  return request.method === "GET" && request.query?.check === "1";
+}
+
+function serializeSessionMeta(session) {
+  const { absoluteExpiresAt, idleExpiresAt, effectiveExpiresAt } = getEffectiveSessionExpiry(session);
+  return {
+    expiresAt: new Date(effectiveExpiresAt).toISOString(),
+    absoluteExpiresAt: new Date(absoluteExpiresAt).toISOString(),
+    idleExpiresAt: new Date(idleExpiresAt).toISOString(),
+    sessionHours,
+    idleTimeoutMinutes,
+  };
 }
 
 function clearSessionCookie(response, cookieName = sessionCookieName) {
@@ -189,24 +227,56 @@ async function requireStudentSession(request, response, next) {
 
   const token = getSessionToken(request);
   if (!token) {
-    return response.status(401).json({ message: "Please sign in to access your student profile." });
+    return response.status(401).json({
+      code: "AUTH_REQUIRED",
+      message: "Please sign in to access your student profile.",
+    });
   }
 
   try {
+    const now = new Date();
     const session = await StudentSession.findOne({
       tokenHash: hashSessionToken(token),
-      expiresAt: { $gt: new Date() },
     });
     if (!session) {
       clearSessionCookie(response);
-      return response.status(401).json({ message: "Your session has expired. Please sign in again." });
+      return response.status(401).json({
+        code: "SESSION_EXPIRED",
+        message: "Your session has expired. Please sign in again.",
+      });
+    }
+
+    const { absoluteExpiresAt, idleExpiresAt, lastActiveMs } = getEffectiveSessionExpiry(session, now.getTime());
+    if (now.getTime() >= absoluteExpiresAt) {
+      await StudentSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response);
+      return response.status(401).json({
+        code: "SESSION_EXPIRED",
+        message: "Your session has expired. Please sign in again.",
+      });
+    }
+    if (now.getTime() >= idleExpiresAt) {
+      await StudentSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response);
+      return response.status(401).json({
+        code: "SESSION_INACTIVE",
+        message: `You were signed out after ${idleTimeoutMinutes} minutes of inactivity. Please sign in again.`,
+      });
     }
 
     const student = await Student.findOne({ _id: session.studentId, status: "active" });
     if (!student) {
       await StudentSession.deleteOne({ _id: session._id });
       clearSessionCookie(response);
-      return response.status(401).json({ message: "Your student account is unavailable." });
+      return response.status(401).json({
+        code: "ACCOUNT_UNAVAILABLE",
+        message: "Your student account is unavailable.",
+      });
+    }
+
+    if (!isPassiveSessionCheck(request) && now.getTime() - lastActiveMs >= activityTouchIntervalMs) {
+      session.lastActiveAt = now;
+      await StudentSession.updateOne({ _id: session._id }, { $set: { lastActiveAt: now } });
     }
 
     request.student = student;
@@ -224,24 +294,56 @@ async function requireAdminSession(request, response, next) {
 
   const token = getSessionToken(request, adminSessionCookieName);
   if (!token) {
-    return response.status(401).json({ message: "Admin sign-in is required." });
+    return response.status(401).json({
+      code: "AUTH_REQUIRED",
+      message: "Admin sign-in is required.",
+    });
   }
 
   try {
+    const now = new Date();
     const session = await AdminSession.findOne({
       tokenHash: hashSessionToken(token),
-      expiresAt: { $gt: new Date() },
     });
     if (!session) {
       clearSessionCookie(response, adminSessionCookieName);
-      return response.status(401).json({ message: "Your admin session has expired. Please sign in again." });
+      return response.status(401).json({
+        code: "SESSION_EXPIRED",
+        message: "Your admin session has expired. Please sign in again.",
+      });
+    }
+
+    const { absoluteExpiresAt, idleExpiresAt, lastActiveMs } = getEffectiveSessionExpiry(session, now.getTime());
+    if (now.getTime() >= absoluteExpiresAt) {
+      await AdminSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response, adminSessionCookieName);
+      return response.status(401).json({
+        code: "SESSION_EXPIRED",
+        message: "Your admin session has expired. Please sign in again.",
+      });
+    }
+    if (now.getTime() >= idleExpiresAt) {
+      await AdminSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response, adminSessionCookieName);
+      return response.status(401).json({
+        code: "SESSION_INACTIVE",
+        message: `You were signed out after ${idleTimeoutMinutes} minutes of inactivity. Please sign in again.`,
+      });
     }
 
     const admin = await Admin.findOne({ _id: session.adminId, status: "active" });
     if (!admin) {
       await AdminSession.deleteOne({ _id: session._id });
       clearSessionCookie(response, adminSessionCookieName);
-      return response.status(401).json({ message: "This admin account is unavailable." });
+      return response.status(401).json({
+        code: "ACCOUNT_UNAVAILABLE",
+        message: "This admin account is unavailable.",
+      });
+    }
+
+    if (!isPassiveSessionCheck(request) && now.getTime() - lastActiveMs >= activityTouchIntervalMs) {
+      session.lastActiveAt = now;
+      await AdminSession.updateOne({ _id: session._id }, { $set: { lastActiveAt: now } });
     }
 
     request.admin = admin;
@@ -390,11 +492,13 @@ app.post("/api/auth/student/login", async (request, response, next) => {
       return response.status(401).json({ message: "Invalid email or password." });
     }
 
+    const now = Date.now();
     const token = createSessionToken();
-    await StudentSession.create({
+    const session = await StudentSession.create({
       studentId: student._id,
       tokenHash: hashSessionToken(token),
-      expiresAt: new Date(Date.now() + sessionDurationMs),
+      expiresAt: new Date(now + sessionDurationMs),
+      lastActiveAt: new Date(now),
     });
     await LoginAttempt.deleteOne({ _id: rateLimit.id });
     response.setHeader("Cache-Control", "no-store");
@@ -402,6 +506,7 @@ app.post("/api/auth/student/login", async (request, response, next) => {
     return response.json({
       message: "Signed in.",
       passwordResetRequired: student.passwordResetRequired,
+      session: serializeSessionMeta(session),
     });
   } catch (error) {
     return next(error);
@@ -411,6 +516,16 @@ app.post("/api/auth/student/login", async (request, response, next) => {
 app.get("/api/students/me", requireStudentSession, (request, response) => {
   const student = request.student;
   response.setHeader("Cache-Control", "no-store");
+  if (student.passwordResetRequired) {
+    return response.json({
+      student: {
+        fullName: student.fullName,
+        email: student.email,
+        passwordResetRequired: true,
+      },
+      session: serializeSessionMeta(request.studentSession),
+    });
+  }
   return response.json({
     student: {
       enrollmentNo: student.enrollmentNo,
@@ -433,12 +548,16 @@ app.get("/api/students/me", requireStudentSession, (request, response) => {
       gender: student.gender,
       category: student.category,
       photoUrl: student.photoContentType ? "/api/students/me/photo" : student.photoUrl,
-      passwordResetRequired: student.passwordResetRequired,
+      passwordResetRequired: false,
     },
+    session: serializeSessionMeta(request.studentSession),
   });
 });
 
 app.get("/api/students/me/photo", requireStudentSession, async (request, response, next) => {
+  if (request.student.passwordResetRequired) {
+    return response.status(403).json({ message: "Change your temporary password before accessing student documents." });
+  }
   try {
     const student = await Student.findOne({
       _id: request.student._id,
@@ -450,10 +569,7 @@ app.get("/api/students/me/photo", requireStudentSession, async (request, respons
   }
 });
 
-app.post("/api/auth/student/logout", requireStudentSession, async (request, response, next) => {
-  if (!requestHasAllowedOrigin(request)) {
-    return response.status(403).json({ message: "Request origin is not allowed." });
-  }
+app.post("/api/auth/student/logout", requireAllowedOrigin, requireStudentSession, async (request, response, next) => {
   try {
     await StudentSession.deleteOne({ _id: request.studentSession._id });
     clearSessionCookie(response);
@@ -500,15 +616,20 @@ app.post(
       await student.save();
       await StudentSession.deleteMany({ studentId: student._id });
 
+      const now = Date.now();
       const token = createSessionToken();
-      await StudentSession.create({
+      const session = await StudentSession.create({
         studentId: student._id,
         tokenHash: hashSessionToken(token),
-        expiresAt: new Date(Date.now() + sessionDurationMs),
+        expiresAt: new Date(now + sessionDurationMs),
+        lastActiveAt: new Date(now),
       });
       setSessionCookie(response, token);
       response.setHeader("Cache-Control", "no-store");
-      return response.json({ message: "Password changed." });
+      return response.json({
+        message: "Password changed.",
+        session: serializeSessionMeta(session),
+      });
     } catch (error) {
       return next(error);
     }
@@ -545,16 +666,21 @@ app.post("/api/auth/admin/login", async (request, response, next) => {
       return response.status(401).json({ message: "Invalid email or password." });
     }
 
+    const now = Date.now();
     const token = createSessionToken();
-    await AdminSession.create({
+    const session = await AdminSession.create({
       adminId: admin._id,
       tokenHash: hashSessionToken(token),
-      expiresAt: new Date(Date.now() + sessionDurationMs),
+      expiresAt: new Date(now + sessionDurationMs),
+      lastActiveAt: new Date(now),
     });
     await LoginAttempt.deleteOne({ _id: rateLimit.id });
     response.setHeader("Cache-Control", "no-store");
     setSessionCookie(response, token, adminSessionCookieName);
-    return response.json({ message: "Signed in." });
+    return response.json({
+      message: "Signed in.",
+      session: serializeSessionMeta(session),
+    });
   } catch (error) {
     return next(error);
   }
@@ -567,6 +693,7 @@ app.get("/api/admin/me", requireAdminSession, (request, response) => {
       fullName: request.admin.fullName,
       email: request.admin.email,
     },
+    session: serializeSessionMeta(request.adminSession),
   });
 });
 

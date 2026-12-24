@@ -16,8 +16,12 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
     return [
       "/student/dashboard",
       "/student/dashboard/id-card",
+      "/student/dashboard/admit-card",
+      "/student/dashboard/results",
       "/student-dashboard",
       "/student-dashboard/id-card",
+      "/student-dashboard/admit-card",
+      "/student-dashboard/results",
     ].includes(requestedPath)
       ? requestedPath
       : "/student/dashboard";
@@ -26,6 +30,49 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
   function getAdminDestination() {
     return "/admin/dashboard";
   }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const reason = params.get("reason");
+    if (reason === "inactive") {
+      setMessage("You were signed out after inactivity. Please sign in again.");
+      return undefined;
+    }
+    if (reason === "expired") {
+      setMessage("Your session has expired. Please sign in again.");
+      return undefined;
+    }
+    if (reason === "signed-out") {
+      setMessage("You have been signed out safely.");
+      return undefined;
+    }
+
+    if (portalName !== "Student portal" && portalName !== "Administrator portal") {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const isStudent = portalName === "Student portal";
+    fetch(isStudent ? "/api/students/me?check=1" : "/api/admin/me?check=1", {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (cancelled || !response.ok) return;
+        const result = await response.json().catch(() => ({}));
+        if (isStudent && result.student?.passwordResetRequired) {
+          const returnTo = getStudentDestination();
+          window.location.replace(`/student/change-password?returnTo=${encodeURIComponent(returnTo)}`);
+          return;
+        }
+        window.location.replace(isStudent ? getStudentDestination() : getAdminDestination());
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [portalName]);
 
   async function handleSubmit(event) {
     event.preventDefault();

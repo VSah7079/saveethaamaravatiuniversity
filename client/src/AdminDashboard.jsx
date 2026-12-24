@@ -73,8 +73,9 @@ async function responseJson(response) {
   return response.json().catch(() => ({}));
 }
 
-function redirectToLogin() {
-  window.location.replace("/admin/login?returnTo=%2Fadmin%2Fdashboard");
+function redirectToLogin(reason = "") {
+  const reasonQuery = reason ? `&reason=${encodeURIComponent(reason)}` : "";
+  window.location.replace(`/admin/login?returnTo=%2Fadmin%2Fdashboard${reasonQuery}`);
 }
 
 function AdminDashboard() {
@@ -171,6 +172,36 @@ function AdminDashboard() {
       cancelled = true;
     };
   }, [page, reloadCount, search]);
+
+  useEffect(() => {
+    if (!admin) return undefined;
+
+    async function verifyActiveSession() {
+      try {
+        const response = await fetch("/api/admin/me?check=1", {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (response.status === 401) {
+          const result = await response.json().catch(() => ({}));
+          redirectToLogin(result.code === "SESSION_INACTIVE" ? "inactive" : "expired");
+        }
+      } catch {
+        // Ignore transient network hiccups during background session check.
+      }
+    }
+
+    const intervalId = window.setInterval(verifyActiveSession, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") verifyActiveSession();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [admin]);
 
   function updateField(event) {
     const { name, value } = event.target;
@@ -599,7 +630,7 @@ function AdminDashboard() {
       });
       const result = await responseJson(response);
       if (!response.ok) throw new Error(result.message || "Admin sign out failed.");
-      window.location.replace("/admin/login");
+      window.location.replace("/admin/login?reason=signed-out");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Admin sign out failed.");
       setBusyStudentId("");

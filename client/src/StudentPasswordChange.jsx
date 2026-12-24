@@ -7,8 +7,12 @@ function getStudentDestination() {
   return [
     "/student/dashboard",
     "/student/dashboard/id-card",
+    "/student/dashboard/admit-card",
+    "/student/dashboard/results",
     "/student-dashboard",
     "/student-dashboard/id-card",
+    "/student-dashboard/admit-card",
+    "/student-dashboard/results",
   ].includes(requestedPath)
     ? requestedPath
     : "/student/dashboard";
@@ -21,6 +25,17 @@ function StudentPasswordChange() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+
+  async function handleSignOut() {
+    try {
+      await fetch("/api/auth/student/logout", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+    } finally {
+      window.location.replace("/login?reason=signed-out");
+    }
+  }
 
   useEffect(() => {
     document.title = "Change Student Password | Saveetha Amaravati University";
@@ -134,6 +149,14 @@ function StudentPasswordChange() {
           {message && <p className="student-password-success" role="status">{message}</p>}
           <button type="submit" disabled={saving}>
             <LockKeyhole size={16} /> {saving ? "Saving..." : "Change password"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={saving}
+            style={{ background: "#eef2f7", color: "#17264f" }}
+          >
+            Sign out
           </button>
         </form>
       </section>

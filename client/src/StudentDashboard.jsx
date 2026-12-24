@@ -121,6 +121,53 @@ function StudentDashboard({
     };
   }, [profileRetryCount]);
 
+  useEffect(() => {
+    if (profileState !== "ready") return undefined;
+
+    function getReturnTo() {
+      const currentPath = window.location.pathname;
+      return [
+        "/student/dashboard",
+        "/student/dashboard/id-card",
+        "/student/dashboard/admit-card",
+        "/student/dashboard/results",
+        "/student-dashboard",
+        "/student-dashboard/id-card",
+        "/student-dashboard/admit-card",
+        "/student-dashboard/results",
+      ].includes(currentPath)
+        ? currentPath
+        : "/student/dashboard";
+    }
+
+    async function verifyActiveSession() {
+      try {
+        const response = await fetch("/api/students/me?check=1", {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (response.status === 401) {
+          const result = await response.json().catch(() => ({}));
+          const reason = result.code === "SESSION_INACTIVE" ? "inactive" : "expired";
+          window.location.replace(`/login?returnTo=${encodeURIComponent(getReturnTo())}&reason=${reason}`);
+        }
+      } catch {
+        // Ignore transient network hiccups during background session check.
+      }
+    }
+
+    const intervalId = window.setInterval(verifyActiveSession, 60 * 1000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") verifyActiveSession();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [profileState]);
+
   if (profileState === "loading") {
     return <main className="dashboard-auth-state" role="status">Loading student profile...</main>;
   }
@@ -180,7 +227,7 @@ function StudentDashboard({
       if (!response.ok) {
         throw new Error(result.message || "Sign out failed. Please try again.");
       }
-      window.location.replace("/login");
+      window.location.replace("/login?reason=signed-out");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Sign out failed. Please try again.");
       setIsSigningOut(false);
