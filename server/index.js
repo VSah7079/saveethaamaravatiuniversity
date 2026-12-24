@@ -1,0 +1,1163 @@
+import cors from "cors";
+import dotenv from "dotenv";
+import express from "express";
+import multer from "multer";
+import mongoose from "mongoose";
+import { randomBytes } from "node:crypto";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import AdmissionApplication from "./models/AdmissionApplication.js";
+import Admin from "./models/Admin.js";
+import AdminSession from "./models/AdminSession.js";
+import Inquiry from "./models/Inquiry.js";
+import LoginAttempt from "./models/LoginAttempt.js";
+import Student from "./models/Student.js";
+import StudentSession from "./models/StudentSession.js";
+import {
+  normalizeStudentInput,
+  parseStudentCsv,
+  isValidStudentPhoto,
+  StudentCsvError,
+  StudentInputError,
+} from "./lib/studentInput.js";
+import {
+  createSessionToken,
+  hashPassword,
+  hashRateLimitKey,
+  hashSessionToken,
+  verifyPassword,
+} from "./lib/studentAuth.js";
+
+dotenv.config();
+
+const app = express();
+const port = Number(process.env.PORT) || 5000;
+const configuredClientOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean)
+  .map((origin) => new URL(origin).origin);
+const allowedClientOrigins = new Set(configuredClientOrigins);
+if (process.env.NODE_ENV !== "production") {
+  allowedClientOrigins.add("http://localhost:5173");
+  allowedClientOrigins.add("http://127.0.0.1:5173");
+}
+const sessionCookieName = "sau_student_session";
+const adminSessionCookieName = "sau_admin_session";
+const sessionDurationMs = 8 * 60 * 60 * 1000;
+const loginWindowMs = 15 * 60 * 1000;
+const maxLoginAttempts = 12;
+const sessionCookieOptions = [
+  "Path=/api",
+  "HttpOnly",
+  "SameSite=Strict",
+  ...(process.env.NODE_ENV === "production" ? ["Secure"] : []),
+];
+let dummyPasswordHashPromise;
+const allowedPrograms = new Set([
+  "Engineering & Technology",
+  "Computer Science",
+  "Commerce & Management",
+  "Legal Studies",
+  "Other / not sure yet",
+]);
+const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const allowedDocumentTypes = new Set([...allowedImageTypes, "application/pdf"]);
+const qualificationNames = ["Secondary", "Sr. Secondary", "Graduation", "Post Graduation", "Other"];
+const applicationUploadFields = [
+  { name: "photo", maxCount: 1 },
+  { name: "idProofFile", maxCount: 1 },
+  ...qualificationNames.map((_name, index) => ({ name: `qualificationDoc${index}`, maxCount: 1 })),
+];
+function filterUploadedFile(_request, file, callback) {
+  const acceptedTypes = file.fieldname === "photo" ? allowedImageTypes : allowedDocumentTypes;
+  if (acceptedTypes.has(file.mimetype)) return callback(null, true);
+  const error = new Error(file.fieldname === "photo"
+    ? "Choose a JPG, PNG, or WebP photo."
+    : "Choose a PDF, JPG, PNG, or WebP document.");
+  error.code = "INVALID_UPLOAD_TYPE";
+  return callback(error);
+}
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 7, fields: 1, fieldSize: 64 * 1024 },
+  fileFilter: filterUploadedFile,
+});
+const studentPhotoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 30, fieldSize: 16 * 1024 },
+  fileFilter: filterUploadedFile,
+});
+
+const trustedProxyHops = Number(process.env.TRUST_PROXY_HOPS) || 0;
+if (trustedProxyHops > 0) app.set("trust proxy", trustedProxyHops);
+app.disable("x-powered-by");
+app.use((request, response, next) => {
+  response.setHeader("X-Content-Type-Options", "nosniff");
+  response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  response.setHeader("X-Frame-Options", "DENY");
+  next();
+});
+app.use(cors({ origin: [...allowedClientOrigins], credentials: true }));
+app.use(express.json({ limit: "10kb" }));
+
+function getSessionToken(request, cookieName = sessionCookieName) {
+  const cookies = request.headers.cookie?.split(";") ?? [];
+  for (const cookie of cookies) {
+    const separator = cookie.indexOf("=");
+    if (separator < 0 || cookie.slice(0, separator).trim() !== cookieName) continue;
+    return cookie.slice(separator + 1).trim();
+  }
+  return "";
+}
+
+function setSessionCookie(response, token, cookieName = sessionCookieName, maxAgeSeconds = sessionDurationMs / 1000) {
+  response.append(
+    "Set-Cookie",
+    `${cookieName}=${token}; ${sessionCookieOptions.join("; ")}; Max-Age=${maxAgeSeconds}`,
+  );
+}
+
+function clearSessionCookie(response, cookieName = sessionCookieName) {
+  response.append(
+    "Set-Cookie",
+    `${cookieName}=; ${sessionCookieOptions.join("; ")}; Max-Age=0`,
+  );
+}
+
+function requestHasAllowedOrigin(request) {
+  const requestOrigin = request.headers.origin;
+  return !requestOrigin || allowedClientOrigins.has(requestOrigin);
+}
+
+function requireAllowedOrigin(request, response, next) {
+  if (!requestHasAllowedOrigin(request)) {
+    return response.status(403).json({ message: "Request origin is not allowed." });
+  }
+  return next();
+}
+
+function getDummyPasswordHash() {
+  if (!dummyPasswordHashPromise) {
+    dummyPasswordHashPromise = hashPassword("invalid-student-login-attempt");
+  }
+  return dummyPasswordHashPromise;
+}
+
+function generateTemporaryPassword() {
+  return `SAU${randomBytes(18).toString("base64url")}`;
+}
+
+async function recordLoginAttempt(ipAddress, accountType) {
+  const now = new Date();
+  const cutoff = new Date(now.getTime() - loginWindowMs);
+  const expiresAt = new Date(now.getTime() + loginWindowMs);
+  const rateLimitId = hashRateLimitKey(`${accountType}:${ipAddress}`);
+  const attempt = await LoginAttempt.findOneAndUpdate(
+    { _id: rateLimitId },
+    [
+      {
+        $set: {
+          attempts: {
+            $cond: [
+              { $gt: ["$windowStartedAt", cutoff] },
+              { $add: [{ $ifNull: ["$attempts", 0] }, 1] },
+              1,
+            ],
+          },
+          windowStartedAt: {
+            $cond: [
+              { $gt: ["$windowStartedAt", cutoff] },
+              "$windowStartedAt",
+              now,
+            ],
+          },
+          expiresAt,
+        },
+      },
+    ],
+    { upsert: true, new: true, updatePipeline: true },
+  );
+  return { id: rateLimitId, attempts: attempt.attempts };
+}
+
+async function requireStudentSession(request, response, next) {
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({ message: "Student services are temporarily unavailable." });
+  }
+
+  const token = getSessionToken(request);
+  if (!token) {
+    return response.status(401).json({ message: "Please sign in to access your student profile." });
+  }
+
+  try {
+    const session = await StudentSession.findOne({
+      tokenHash: hashSessionToken(token),
+      expiresAt: { $gt: new Date() },
+    });
+    if (!session) {
+      clearSessionCookie(response);
+      return response.status(401).json({ message: "Your session has expired. Please sign in again." });
+    }
+
+    const student = await Student.findOne({ _id: session.studentId, status: "active" });
+    if (!student) {
+      await StudentSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response);
+      return response.status(401).json({ message: "Your student account is unavailable." });
+    }
+
+    request.student = student;
+    request.studentSession = session;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+async function requireAdminSession(request, response, next) {
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({ message: "Admin services are temporarily unavailable." });
+  }
+
+  const token = getSessionToken(request, adminSessionCookieName);
+  if (!token) {
+    return response.status(401).json({ message: "Admin sign-in is required." });
+  }
+
+  try {
+    const session = await AdminSession.findOne({
+      tokenHash: hashSessionToken(token),
+      expiresAt: { $gt: new Date() },
+    });
+    if (!session) {
+      clearSessionCookie(response, adminSessionCookieName);
+      return response.status(401).json({ message: "Your admin session has expired. Please sign in again." });
+    }
+
+    const admin = await Admin.findOne({ _id: session.adminId, status: "active" });
+    if (!admin) {
+      await AdminSession.deleteOne({ _id: session._id });
+      clearSessionCookie(response, adminSessionCookieName);
+      return response.status(401).json({ message: "This admin account is unavailable." });
+    }
+
+    request.admin = admin;
+    request.adminSession = session;
+    return next();
+  } catch (error) {
+    return next(error);
+  }
+}
+
+function serializeExamSchedule(schedule = []) {
+  return schedule.map(({ subjectCode, subjectName, examDate, timing }) => ({
+    subjectCode,
+    subjectName,
+    examDate,
+    timing,
+  }));
+}
+
+function serializeResults(results = []) {
+  return results.map((entry) => ({
+    semester: entry.semester,
+    academicSession: entry.academicSession || "",
+    subjects: (entry.subjects || []).map((subject) => ({
+      subjectCode: subject.subjectCode || "",
+      subjectName: subject.subjectName,
+      theoryMax: subject.theoryMax ?? null,
+      theoryObtained: subject.theoryObtained ?? null,
+      practicalMax: subject.practicalMax ?? null,
+      practicalObtained: subject.practicalObtained ?? null,
+    })),
+  }));
+}
+
+function serializeDocumentAccess(access) {
+  return {
+    idCard: access?.idCard !== false,
+    admitCard: access?.admitCard !== false,
+    results: access?.results !== false,
+  };
+}
+
+function serializeStudent(student) {
+  const id = student._id.toString();
+  return {
+    id,
+    enrollmentNo: student.enrollmentNo,
+    fullName: student.fullName,
+    fatherName: student.fatherName,
+    motherName: student.motherName,
+    course: student.course,
+    stream: student.stream,
+    rollNo: student.rollNo,
+    academicSession: student.academicSession,
+    semester: student.semester,
+    examSchedule: serializeExamSchedule(student.examSchedule),
+    results: serializeResults(student.results),
+    documentAccess: serializeDocumentAccess(student.documentAccess),
+    address: student.address,
+    location: student.location,
+    email: student.email,
+    phone: student.phone,
+    dateOfBirth: student.dateOfBirth?.toISOString().slice(0, 10) ?? "",
+    gender: student.gender,
+    category: student.category,
+    photoUrl: student.photoUrl,
+    photoPath: student.photoContentType ? `/api/admin/students/${id}/photo` : "",
+    passwordResetRequired: student.passwordResetRequired,
+    status: student.status,
+    createdAt: student.createdAt,
+    updatedAt: student.updatedAt,
+  };
+}
+
+function getStudentInputFromRequest(request) {
+  const input = { ...(request.body ?? {}) };
+  if (typeof input.examSchedule === "string") {
+    try {
+      input.examSchedule = JSON.parse(input.examSchedule);
+    } catch {
+      throw new StudentInputError("Enter a valid exam schedule.");
+    }
+  }
+  if (typeof input.results === "string") {
+    try {
+      input.results = JSON.parse(input.results);
+    } catch {
+      throw new StudentInputError("Enter valid semester results.");
+    }
+  }
+  if (typeof input.documentAccess === "string") {
+    try {
+      input.documentAccess = JSON.parse(input.documentAccess);
+    } catch {
+      throw new StudentInputError("Enter valid document access settings.");
+    }
+  }
+  return input;
+}
+
+function sendStudentPhoto(response, student) {
+  if (!student?.photoData || !student.photoContentType) {
+    return response.status(404).json({ message: "Student photo was not found." });
+  }
+  response.setHeader("Cache-Control", "private, no-store");
+  response.setHeader("Content-Type", student.photoContentType);
+  response.setHeader("Content-Length", student.photoData.length);
+  return response.send(student.photoData);
+}
+
+app.get("/api/health", (_request, response) => {
+  const connected = mongoose.connection.readyState === 1;
+  response.status(connected ? 200 : 503).json({
+    status: connected ? "ok" : "unavailable",
+    database: connected ? "connected" : "disconnected",
+  });
+});
+
+app.post("/api/auth/student/login", async (request, response, next) => {
+  if (!requestHasAllowedOrigin(request)) {
+    return response.status(403).json({ message: "Request origin is not allowed." });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({ message: "Student sign-in is temporarily unavailable." });
+  }
+
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+  const password = typeof request.body?.password === "string" ? request.body.password : "";
+  if (email.length > 254 || password.length > 128) {
+    return response.status(400).json({ message: "Enter a valid email address and password." });
+  }
+
+  try {
+    const rateLimit = await recordLoginAttempt(
+      request.ip || request.socket.remoteAddress || "unknown",
+      "student",
+    );
+    if (rateLimit.attempts > maxLoginAttempts) {
+      return response.status(429).json({ message: "Too many sign-in attempts. Try again in 15 minutes." });
+    }
+
+    const student = email ? await Student.findOne({ email }).select("+passwordHash") : null;
+    const passwordHash = student?.passwordHash ?? await getDummyPasswordHash();
+    const passwordMatches = await verifyPassword(password, passwordHash);
+    if (!student || student.status !== "active" || !passwordMatches) {
+      return response.status(401).json({ message: "Invalid email or password." });
+    }
+
+    const token = createSessionToken();
+    await StudentSession.create({
+      studentId: student._id,
+      tokenHash: hashSessionToken(token),
+      expiresAt: new Date(Date.now() + sessionDurationMs),
+    });
+    await LoginAttempt.deleteOne({ _id: rateLimit.id });
+    response.setHeader("Cache-Control", "no-store");
+    setSessionCookie(response, token);
+    return response.json({
+      message: "Signed in.",
+      passwordResetRequired: student.passwordResetRequired,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/students/me", requireStudentSession, (request, response) => {
+  const student = request.student;
+  response.setHeader("Cache-Control", "no-store");
+  return response.json({
+    student: {
+      enrollmentNo: student.enrollmentNo,
+      fullName: student.fullName,
+      fatherName: student.fatherName,
+      motherName: student.motherName,
+      course: student.course,
+      stream: student.stream,
+      rollNo: student.rollNo,
+      academicSession: student.academicSession,
+      semester: student.semester,
+      examSchedule: serializeExamSchedule(student.examSchedule),
+      results: serializeResults(student.results),
+      documentAccess: serializeDocumentAccess(student.documentAccess),
+      address: student.address,
+      location: student.location,
+      email: student.email,
+      phone: student.phone,
+      dateOfBirth: student.dateOfBirth?.toISOString().slice(0, 10) ?? "",
+      gender: student.gender,
+      category: student.category,
+      photoUrl: student.photoContentType ? "/api/students/me/photo" : student.photoUrl,
+      passwordResetRequired: student.passwordResetRequired,
+    },
+  });
+});
+
+app.get("/api/students/me/photo", requireStudentSession, async (request, response, next) => {
+  try {
+    const student = await Student.findOne({
+      _id: request.student._id,
+      status: "active",
+    }).select("+photoData");
+    return sendStudentPhoto(response, student);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/auth/student/logout", requireStudentSession, async (request, response, next) => {
+  if (!requestHasAllowedOrigin(request)) {
+    return response.status(403).json({ message: "Request origin is not allowed." });
+  }
+  try {
+    await StudentSession.deleteOne({ _id: request.studentSession._id });
+    clearSessionCookie(response);
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({ message: "Signed out." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post(
+  "/api/auth/student/change-password",
+  requireAllowedOrigin,
+  requireStudentSession,
+  async (request, response, next) => {
+    const currentPassword = typeof request.body?.currentPassword === "string"
+      ? request.body.currentPassword
+      : "";
+    const newPassword = typeof request.body?.newPassword === "string"
+      ? request.body.newPassword
+      : "";
+    if (
+      currentPassword.length > 128 ||
+      newPassword.length < 12 ||
+      newPassword.length > 128 ||
+      currentPassword === newPassword
+    ) {
+      return response.status(400).json({
+        message: "Enter your current password and a different new password of at least 12 characters.",
+      });
+    }
+
+    try {
+      const student = await Student.findOne({
+        _id: request.student._id,
+        status: "active",
+      }).select("+passwordHash");
+      if (!student || !(await verifyPassword(currentPassword, student.passwordHash))) {
+        return response.status(401).json({ message: "Current password is incorrect." });
+      }
+
+      student.passwordHash = await hashPassword(newPassword);
+      student.passwordResetRequired = false;
+      await student.save();
+      await StudentSession.deleteMany({ studentId: student._id });
+
+      const token = createSessionToken();
+      await StudentSession.create({
+        studentId: student._id,
+        tokenHash: hashSessionToken(token),
+        expiresAt: new Date(Date.now() + sessionDurationMs),
+      });
+      setSessionCookie(response, token);
+      response.setHeader("Cache-Control", "no-store");
+      return response.json({ message: "Password changed." });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
+
+app.post("/api/auth/admin/login", async (request, response, next) => {
+  if (!requestHasAllowedOrigin(request)) {
+    return response.status(403).json({ message: "Request origin is not allowed." });
+  }
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({ message: "Admin sign-in is temporarily unavailable." });
+  }
+
+  const email = typeof request.body?.email === "string" ? request.body.email.trim().toLowerCase() : "";
+  const password = typeof request.body?.password === "string" ? request.body.password : "";
+  if (email.length > 254 || password.length > 128) {
+    return response.status(400).json({ message: "Enter a valid email address and password." });
+  }
+
+  try {
+    const rateLimit = await recordLoginAttempt(
+      request.ip || request.socket.remoteAddress || "unknown",
+      "admin",
+    );
+    if (rateLimit.attempts > maxLoginAttempts) {
+      return response.status(429).json({ message: "Too many sign-in attempts. Try again in 15 minutes." });
+    }
+
+    const admin = email ? await Admin.findOne({ email }).select("+passwordHash") : null;
+    const passwordHash = admin?.passwordHash ?? await getDummyPasswordHash();
+    const passwordMatches = await verifyPassword(password, passwordHash);
+    if (!admin || admin.status !== "active" || !passwordMatches) {
+      return response.status(401).json({ message: "Invalid email or password." });
+    }
+
+    const token = createSessionToken();
+    await AdminSession.create({
+      adminId: admin._id,
+      tokenHash: hashSessionToken(token),
+      expiresAt: new Date(Date.now() + sessionDurationMs),
+    });
+    await LoginAttempt.deleteOne({ _id: rateLimit.id });
+    response.setHeader("Cache-Control", "no-store");
+    setSessionCookie(response, token, adminSessionCookieName);
+    return response.json({ message: "Signed in." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/me", requireAdminSession, (request, response) => {
+  response.setHeader("Cache-Control", "no-store");
+  return response.json({
+    admin: {
+      fullName: request.admin.fullName,
+      email: request.admin.email,
+    },
+  });
+});
+
+app.post(
+  "/api/auth/admin/logout",
+  requireAllowedOrigin,
+  requireAdminSession,
+  async (request, response, next) => {
+  try {
+    await AdminSession.deleteOne({ _id: request.adminSession._id });
+    clearSessionCookie(response, adminSessionCookieName);
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({ message: "Signed out." });
+  } catch (error) {
+    return next(error);
+  }
+  },
+);
+
+app.get("/api/admin/students", requireAdminSession, async (request, response, next) => {
+  const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
+  const page = request.query.page === undefined ? 1 : Number(request.query.page);
+  if (search.length > 100 || !Number.isInteger(page) || page < 1 || page > 100000) {
+    return response.status(400).json({ message: "Enter a valid student search and page number." });
+  }
+
+  const pageSize = 25;
+  const filter = search
+    ? {
+        $or: ["enrollmentNo", "fullName", "email"].map((field) => ({
+          [field]: new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i"),
+        })),
+      }
+    : {};
+
+  try {
+    const [students, total] = await Promise.all([
+      Student.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize),
+      Student.countDocuments(filter),
+    ]);
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      students: students.map(serializeStudent),
+      page,
+      pageSize,
+      total,
+      pages: Math.max(1, Math.ceil(total / pageSize)),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/students/:id/photo", requireAdminSession, async (request, response, next) => {
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(400).json({ message: "Invalid student record ID." });
+  }
+  try {
+    const student = await Student.findById(request.params.id).select("+photoData");
+    return sendStudentPhoto(response, student);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post(
+  "/api/admin/students",
+  requireAllowedOrigin,
+  requireAdminSession,
+  studentPhotoUpload.single("photo"),
+  async (request, response, next) => {
+  try {
+    const profile = normalizeStudentInput(getStudentInputFromRequest(request), {
+      requirePassword: false,
+      allowPassword: false,
+    });
+    if (request.file && !isValidStudentPhoto(request.file)) {
+      return response.status(400).json({ message: "The uploaded photo file is invalid." });
+    }
+    const temporaryPassword = generateTemporaryPassword();
+    const student = await Student.create({
+      ...profile,
+      ...(request.file
+        ? {
+            photoUrl: "",
+            photoData: request.file.buffer,
+            photoContentType: request.file.mimetype,
+          }
+        : {}),
+      passwordHash: await hashPassword(temporaryPassword),
+      passwordResetRequired: true,
+    });
+    response.setHeader("Cache-Control", "no-store");
+    return response.status(201).json({
+      student: serializeStudent(student),
+      credentials: [{
+        email: student.email,
+        enrollmentNo: student.enrollmentNo,
+        temporaryPassword,
+      }],
+      message: "Student record created.",
+    });
+  } catch (error) {
+    if (error instanceof StudentInputError) {
+      return response.status(400).json({ message: error.message });
+    }
+    if (error.code === 11000) {
+      return response.status(409).json({
+        message: "A student with this enrollment number or email already exists.",
+      });
+    }
+    return next(error);
+  }
+  },
+);
+
+app.post(
+  "/api/admin/students/import",
+  requireAllowedOrigin,
+  requireAdminSession,
+  express.text({ type: ["text/csv", "text/plain"], limit: "2mb" }),
+  async (request, response, next) => {
+    let rows;
+    try {
+      rows = parseStudentCsv(request.body);
+    } catch (error) {
+      if (error instanceof StudentCsvError) {
+        return response.status(400).json({ message: error.message });
+      }
+      return next(error);
+    }
+
+    const credentials = [];
+    const rejected = [];
+    for (let index = 0; index < rows.length; index += 1) {
+      try {
+        const profile = normalizeStudentInput(rows[index], {
+          requirePassword: false,
+          allowPassword: false,
+        });
+        const temporaryPassword = generateTemporaryPassword();
+        const student = await Student.create({
+          ...profile,
+          passwordHash: await hashPassword(temporaryPassword),
+          passwordResetRequired: true,
+        });
+        credentials.push({
+          email: student.email,
+          enrollmentNo: student.enrollmentNo,
+          temporaryPassword,
+        });
+      } catch (error) {
+        if (error instanceof StudentInputError) {
+          rejected.push({ row: index + 2, message: error.message });
+          continue;
+        }
+        if (error.code === 11000) {
+          rejected.push({
+            row: index + 2,
+            message: "Enrollment number or email already exists.",
+          });
+          continue;
+        }
+        console.error(`Student import stopped at CSV row ${index + 2}:`, error);
+        response.setHeader("Cache-Control", "no-store");
+        return response.status(503).json({
+          message: "Import stopped because of a database error. Download credentials for imported rows before retrying.",
+          imported: credentials.length,
+          credentials,
+          rejected,
+          failedRow: index + 2,
+        });
+      }
+    }
+
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      message: `Imported ${credentials.length} student${credentials.length === 1 ? "" : "s"}; ${rejected.length} row${rejected.length === 1 ? "" : "s"} rejected.`,
+      imported: credentials.length,
+      credentials,
+      rejected,
+    });
+  },
+);
+
+app.patch(
+  "/api/admin/students/:id",
+  requireAllowedOrigin,
+  requireAdminSession,
+  studentPhotoUpload.single("photo"),
+  async (request, response, next) => {
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(400).json({ message: "Invalid student record ID." });
+  }
+
+  try {
+    const updates = normalizeStudentInput(getStudentInputFromRequest(request), {
+      partial: true,
+      allowPassword: false,
+    });
+    if (request.file && !isValidStudentPhoto(request.file)) {
+      return response.status(400).json({ message: "The uploaded photo file is invalid." });
+    }
+    const update = { $set: updates };
+    if (request.file) {
+      update.$set.photoUrl = "";
+      update.$set.photoData = request.file.buffer;
+      update.$set.photoContentType = request.file.mimetype;
+    } else if (updates.photoUrl) {
+      update.$unset = { photoData: 1, photoContentType: 1 };
+    }
+
+    const student = await Student.findByIdAndUpdate(
+      request.params.id,
+      update,
+      { new: true, runValidators: true },
+    );
+    if (!student) return response.status(404).json({ message: "Student record was not found." });
+
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      student: serializeStudent(student),
+      message: "Student record updated.",
+    });
+  } catch (error) {
+    if (error instanceof StudentInputError) {
+      return response.status(400).json({ message: error.message });
+    }
+    if (error.code === 11000) {
+      return response.status(409).json({
+        message: "A student with this enrollment number or email already exists.",
+      });
+    }
+    return next(error);
+  }
+  },
+);
+
+app.post(
+  "/api/admin/students/:id/reset-password",
+  requireAllowedOrigin,
+  requireAdminSession,
+  async (request, response, next) => {
+    if (!mongoose.isValidObjectId(request.params.id)) {
+      return response.status(400).json({ message: "Invalid student record ID." });
+    }
+    try {
+      const student = await Student.findById(request.params.id);
+      if (!student) return response.status(404).json({ message: "Student record was not found." });
+
+      const temporaryPassword = generateTemporaryPassword();
+      student.passwordHash = await hashPassword(temporaryPassword);
+      student.passwordResetRequired = true;
+      await student.save();
+      await StudentSession.deleteMany({ studentId: student._id });
+
+      response.setHeader("Cache-Control", "no-store");
+      return response.json({
+        message: "Temporary password created; the student must change it at next sign-in.",
+        credentials: [{
+          email: student.email,
+          enrollmentNo: student.enrollmentNo,
+          temporaryPassword,
+        }],
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
+
+app.patch("/api/admin/students/:id/status", requireAllowedOrigin, requireAdminSession, async (request, response, next) => {
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(400).json({ message: "Invalid student record ID." });
+  }
+  const { status } = request.body ?? {};
+  if (status !== "active" && status !== "suspended") {
+    return response.status(400).json({ message: "Choose an active or suspended student status." });
+  }
+
+  try {
+    const student = await Student.findByIdAndUpdate(
+      request.params.id,
+      { $set: { status } },
+      { new: true, runValidators: true },
+    );
+    if (!student) return response.status(404).json({ message: "Student record was not found." });
+
+    if (status === "suspended") await StudentSession.deleteMany({ studentId: student._id });
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({ student: serializeStudent(student), message: "Student status updated." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.delete("/api/admin/students/:id", requireAllowedOrigin, requireAdminSession, async (request, response, next) => {
+  if (!mongoose.isValidObjectId(request.params.id)) {
+    return response.status(400).json({ message: "Invalid student record ID." });
+  }
+
+  try {
+    const student = await Student.findByIdAndDelete(request.params.id);
+    if (!student) return response.status(404).json({ message: "Student record was not found." });
+
+    await StudentSession.deleteMany({ studentId: student._id });
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({ message: "Student record deleted." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/inquiries", async (request, response, next) => {
+  const { name, email, phone, program } = request.body ?? {};
+
+  if (
+    typeof name !== "string" ||
+    name.trim().length < 2 ||
+    name.trim().length > 100 ||
+    typeof email !== "string" ||
+    email.length > 254 ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    typeof phone !== "string" ||
+    phone.trim().length < 7 ||
+    phone.trim().length > 20 ||
+    typeof program !== "string" ||
+    !allowedPrograms.has(program)
+  ) {
+    return response.status(400).json({ message: "Please provide valid enquiry details." });
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({
+      message: "Enquiries are temporarily unavailable. Please contact info@saveethaamaravatiuniversity.ac.in.",
+    });
+  }
+
+  try {
+    const inquiry = await Inquiry.create({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      phone: phone.trim(),
+      program,
+    });
+    return response.status(201).json({ id: inquiry.id, message: "Enquiry received." });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/applications", upload.fields(applicationUploadFields), async (request, response, next) => {
+  let application;
+  try {
+    application = JSON.parse(request.body?.application ?? "");
+  } catch {
+    return response.status(400).json({ message: "Please submit valid application details." });
+  }
+
+  const isText = (value, min, max) =>
+    typeof value === "string" && value.trim().length >= min && value.trim().length <= max;
+  const isOptionalText = (value, max) => value === "" || isText(value, 1, max);
+  const isPhone = (value) =>
+    value === "" ||
+    (typeof value === "string" &&
+      /^[+0-9()\s-]{7,20}$/.test(value) &&
+      value.replace(/\D/g, "").length >= 7);
+  const validDate = (value) => {
+    if (value === "") return true;
+    const date = new Date(value);
+    return /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+      !Number.isNaN(date.valueOf()) &&
+      date.toISOString().slice(0, 10) === value &&
+      date < new Date();
+  };
+  const validEmail =
+    typeof application?.email === "string" &&
+    application.email.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(application.email);
+  const files = request.files ?? {};
+  const getFile = (name) => files[name]?.[0];
+  const isValidFile = (file) => {
+    if (!file) return false;
+    if (
+      file.mimetype === "application/pdf" &&
+      file.buffer.toString("ascii", 0, 5) === "%PDF-"
+    ) return true;
+    if (
+      file.mimetype === "image/jpeg" &&
+      file.buffer[0] === 0xff &&
+      file.buffer[1] === 0xd8 &&
+      file.buffer[2] === 0xff
+    ) return true;
+    if (
+      file.mimetype === "image/png" &&
+      file.buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+    ) return true;
+    return file.mimetype === "image/webp" &&
+      file.buffer.toString("ascii", 0, 4) === "RIFF" &&
+      file.buffer.toString("ascii", 8, 12) === "WEBP";
+  };
+  const validQualifications = Array.isArray(application?.qualifications) &&
+    application.qualifications.length === qualificationNames.length &&
+    application.qualifications.every((qualification, index) => {
+      if (!qualification || qualification.examination !== qualificationNames[index]) return false;
+      const year = qualification.year;
+      return (
+        (year === "" || (
+          /^\d{4}$/.test(String(year)) &&
+          Number(year) >= 1950 &&
+          Number(year) <= new Date().getFullYear()
+        )) &&
+        isOptionalText(qualification.boardUniversity, 120) &&
+        isOptionalText(qualification.percentageCgpa, 20) &&
+        (!getFile(`qualificationDoc${index}`) || isValidFile(getFile(`qualificationDoc${index}`)))
+      );
+    });
+  const validPhoto = !getFile("photo") || (
+    allowedImageTypes.has(getFile("photo").mimetype) && isValidFile(getFile("photo"))
+  );
+  const validIdProof = allowedDocumentTypes.has(getFile("idProofFile")?.mimetype) &&
+    isValidFile(getFile("idProofFile"));
+  const validApplication =
+    application &&
+    typeof application === "object" &&
+    !Array.isArray(application) &&
+    isText(application.candidateName, 2, 100) &&
+    isOptionalText(application.fatherName, 100) &&
+    isOptionalText(application.motherName, 100) &&
+    validDate(application.dateOfBirth) &&
+    ["Female", "Male", "Other", "Prefer not to say"].includes(application.gender) &&
+    ["", "General", "OBC", "SC", "ST", "EWS", "Other"].includes(application.category) &&
+    ["", "Aadhaar Card", "PAN Card", "Passport", "Voter ID", "Driving Licence", "Other"].includes(application.idProofType) &&
+    isOptionalText(application.idProofNumber, 40) &&
+    ["", "Yes", "No"].includes(application.employmentStatus) &&
+    validEmail &&
+    isPhone(application.contactNumber) &&
+    isPhone(application.fatherContact) &&
+    isPhone(application.motherContact) &&
+    ["India", "Other"].includes(application.country) &&
+    isOptionalText(application.nationality, 80) &&
+    isOptionalText(application.address, 300) &&
+    isOptionalText(application.city, 100) &&
+    isOptionalText(application.state, 100) &&
+    (application.pincode === "" || /^[A-Za-z0-9 -]{3,10}$/.test(application.pincode)) &&
+    validQualifications &&
+    ["Undergraduate", "Postgraduate", "Doctoral", "Diploma"].includes(application.courseType) &&
+    [
+      "Engineering & Technology",
+      "Computer Science & Technology",
+      "Commerce & Management",
+      "Legal Studies",
+      "Agriculture",
+      "Paramedical Sciences",
+    ].includes(application.faculty) &&
+    ["B.Tech", "M.Tech", "B.Sc", "MBA", "Computer Science", "Law", "Other"].includes(application.course) &&
+    [
+      "Computer Science",
+      "Engineering",
+      "Data Science",
+      "Commerce",
+      "Legal Studies",
+      "Agriculture",
+      "Paramedical Sciences",
+      "Other / to be advised",
+    ].includes(application.stream) &&
+    isOptionalText(application.streamFee, 40) &&
+    application.year === "2026" &&
+    isOptionalText(application.monthSession, 40) &&
+    isOptionalText(application.session, 40) &&
+    ["Full-time", "Part-time"].includes(application.studyMode) &&
+    ["Required", "Not required"].includes(application.hostelFacility) &&
+    isOptionalText(application.duration, 40) &&
+    validPhoto &&
+    validIdProof;
+
+  if (!validApplication) {
+    return response.status(400).json({ message: "Please check the application details and uploaded documents, then try again." });
+  }
+
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({
+      message: "Applications are temporarily unavailable. Please contact info@saveethaamaravatiuniversity.ac.in.",
+    });
+  }
+
+  try {
+    const savedApplication = await AdmissionApplication.create({
+      ...application,
+      candidateName: application.candidateName.trim(),
+      fatherName: application.fatherName.trim(),
+      motherName: application.motherName.trim(),
+      dateOfBirth: application.dateOfBirth ? new Date(application.dateOfBirth) : undefined,
+      email: application.email.trim().toLowerCase(),
+      contactNumber: application.contactNumber.trim(),
+      fatherContact: application.fatherContact.trim(),
+      motherContact: application.motherContact.trim(),
+      nationality: application.nationality.trim(),
+      address: application.address.trim(),
+      city: application.city.trim(),
+      state: application.state.trim(),
+      pincode: application.pincode.trim(),
+      qualifications: application.qualifications.map((qualification, index) => ({
+        examination: qualification.examination,
+        year: qualification.year ? Number(qualification.year) : undefined,
+        boardUniversity: qualification.boardUniversity.trim(),
+        percentageCgpa: qualification.percentageCgpa.trim(),
+        document: getFile(`qualificationDoc${index}`)
+          ? {
+              data: getFile(`qualificationDoc${index}`).buffer,
+              contentType: getFile(`qualificationDoc${index}`).mimetype,
+            }
+          : undefined,
+      })),
+      photo: getFile("photo")
+        ? { data: getFile("photo").buffer, contentType: getFile("photo").mimetype }
+        : undefined,
+      idProofFile: {
+        data: getFile("idProofFile").buffer,
+        contentType: getFile("idProofFile").mimetype,
+      },
+    });
+    return response.status(201).json({
+      id: savedApplication.id,
+      message: "Your application has been submitted.",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.use((error, _request, response, _next) => {
+  if (error instanceof multer.MulterError) {
+    const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+    const message = status === 413
+      ? "Each uploaded file must be 2 MB or smaller."
+      : "Please check the uploaded files and try again.";
+    return response.status(status).json({ message });
+  }
+  if (error.code === "INVALID_UPLOAD_TYPE") {
+    return response.status(400).json({ message: error.message });
+  }
+  if (error.status === 413 || error.type === "entity.too.large") {
+    return response.status(413).json({ message: "CSV file must be 2 MB or smaller." });
+  }
+  console.error("API request failed:", error);
+  response.status(500).json({ message: "We couldn't process your request. Please try again." });
+});
+
+export async function startServer() {
+  if (process.env.NODE_ENV === "production" && !process.env.CLIENT_ORIGIN) {
+    throw new Error("CLIENT_ORIGIN must be configured before starting in production.");
+  }
+  if (
+    process.env.NODE_ENV === "production" &&
+    [...allowedClientOrigins].some((origin) => origin.startsWith("http://"))
+  ) {
+    throw new Error("CLIENT_ORIGIN must use HTTPS in production.");
+  }
+  if (!process.env.MONGODB_URI && process.env.NODE_ENV === "production") {
+    throw new Error("MONGODB_URI must be configured before starting in production.");
+  }
+  if (process.env.MONGODB_URI) {
+    await mongoose.connect(process.env.MONGODB_URI);
+    await Promise.all([
+      Student.createIndexes(),
+      StudentSession.createIndexes(),
+      LoginAttempt.createIndexes(),
+      Admin.createIndexes(),
+      AdminSession.createIndexes(),
+    ]);
+    console.log("Connected to MongoDB");
+  } else {
+    console.warn("MONGODB_URI is not set; database-backed API routes are unavailable.");
+  }
+
+  return app.listen(port, () => {
+    console.log(`University portal API listening on http://localhost:${port}`);
+  });
+}
+
+const isDirectExecution =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isDirectExecution) {
+  startServer().catch((error) => {
+    console.error("API startup failed:", error);
+    process.exitCode = 1;
+  });
+}
+
+export { app };

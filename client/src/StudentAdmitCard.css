@@ -1,0 +1,362 @@
+.student-admit-view {
+  width: min(740px, 100%);
+  margin: 0 auto;
+  padding: 18px 20px 20px;
+  background: #fff;
+}
+
+.student-admit-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.student-admit-btn {
+  min-height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 7px;
+  color: #fff;
+  font-family: Inter, Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  transition: background 0.18s ease;
+}
+
+.student-admit-btn-print {
+  background: #1d2d42;
+}
+
+.student-admit-btn-print:hover {
+  background: #283d59;
+}
+
+.student-admit-btn-pdf {
+  background: #0b2149;
+}
+
+.student-admit-btn-pdf:hover {
+  background: #133166;
+}
+
+.student-admit-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 26px 24px 28px;
+  border: 4px double #111;
+  background: #fff;
+  color: #111;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.student-admit-header {
+  padding-bottom: 12px;
+  border-bottom: 1.5px solid #111;
+  text-align: center;
+}
+
+.student-admit-header h1 {
+  margin: 0 0 18px;
+  color: #000;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(19px, 2.2vw, 24px);
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+}
+
+.student-admit-header h2 {
+  margin: 0 0 18px;
+  color: #000;
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  line-height: 1.2;
+}
+
+.student-admit-header p {
+  margin: 0;
+  color: #111;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.student-admit-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 48px;
+  row-gap: 18px;
+  margin: 20px 0 28px;
+}
+
+.student-admit-detail {
+  min-width: 0;
+  display: grid;
+  align-content: end;
+  gap: 3px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e6e8ec;
+}
+
+.student-admit-detail span {
+  color: #6b7280;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+
+.student-admit-detail strong {
+  overflow-wrap: anywhere;
+  color: #111;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.student-admit-schedule h3 {
+  margin: 0 0 10px;
+  color: #000;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.1px;
+  text-align: center;
+}
+
+.student-admit-schedule table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.student-admit-schedule th,
+.student-admit-schedule td {
+  padding: 9px 10px;
+  border: 1px solid #111;
+  color: #111;
+  font-size: 10.5px;
+  vertical-align: middle;
+}
+
+.student-admit-schedule th {
+  padding: 8px 10px;
+  background: #fafafa;
+  font-weight: 700;
+  text-align: center;
+}
+
+.student-admit-schedule th:first-child,
+.student-admit-schedule td:first-child {
+  width: 5.5%;
+  font-weight: 700;
+  text-align: center;
+}
+
+.student-admit-schedule th:nth-child(2),
+.student-admit-schedule td:nth-child(2) {
+  width: 44.5%;
+  text-align: left;
+}
+
+.student-admit-schedule th:nth-child(3),
+.student-admit-schedule td:nth-child(3) {
+  width: 25%;
+  font-weight: 700;
+  text-align: center;
+}
+
+.student-admit-schedule th:nth-child(4),
+.student-admit-schedule td:nth-child(4) {
+  width: 25%;
+  font-weight: 700;
+  text-align: center;
+}
+
+.student-admit-subject-code {
+  display: block;
+  margin-bottom: 2px;
+  color: #5f656e;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.student-admit-schedule td strong {
+  display: block;
+  color: #111;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-transform: uppercase;
+}
+
+.student-admit-empty-schedule {
+  padding: 20px 10px !important;
+  color: #555;
+  font-weight: 600;
+  text-align: center;
+}
+
+.student-admit-signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: end;
+  gap: 112px;
+  margin: 72px 0 0;
+  padding: 0 10px;
+}
+
+.student-admit-signature-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.student-admit-signature-box em {
+  display: block;
+  margin-bottom: 5px;
+  color: #b9bec5;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 9.5px;
+  font-style: italic;
+  line-height: 1;
+}
+
+.student-admit-signature-line {
+  width: 100%;
+  border-top: 1.5px solid #111;
+  margin-bottom: 7px;
+}
+
+.student-admit-signature-box strong {
+  color: #000;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.15px;
+  line-height: 1.2;
+}
+
+@media (max-width: 700px) {
+  .student-admit-view {
+    padding: 12px;
+  }
+
+  .student-admit-toolbar {
+    justify-content: stretch;
+  }
+
+  .student-admit-btn {
+    flex: 1;
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 12px;
+  }
+
+  .student-admit-page {
+    padding: 20px 14px;
+  }
+
+  .student-admit-details {
+    column-gap: 18px;
+    row-gap: 14px;
+    margin: 18px 0 22px;
+  }
+
+  .student-admit-schedule th,
+  .student-admit-schedule td {
+    padding: 7px 5px;
+    font-size: 9.5px;
+  }
+
+  .student-admit-schedule td strong {
+    font-size: 9px;
+  }
+
+  .student-admit-signatures {
+    gap: 32px;
+    margin-top: 52px;
+    padding: 0 4px;
+  }
+
+  .student-admit-signature-box strong {
+    font-size: 8px;
+  }
+}
+
+@page admit-card {
+  size: A4 portrait;
+  margin: 0;
+}
+
+@media print {
+  html:has(.student-admit-view):not(:has(.student-id-backdrop)),
+  body:has(.student-admit-view):not(:has(.student-id-backdrop)),
+  #root:has(.student-admit-view):not(:has(.student-id-backdrop)),
+  .student-dashboard:has(.student-admit-view):not(:has(.student-id-backdrop)) {
+    page: admit-card;
+    width: 210mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  .student-dashboard:has(.student-admit-view):not(:has(.student-id-backdrop)) .dashboard-sidebar,
+  .student-dashboard:has(.student-admit-view):not(:has(.student-id-backdrop)) .student-admit-toolbar {
+    display: none !important;
+  }
+
+  .student-dashboard:has(.student-admit-view):not(:has(.student-id-backdrop)) .student-dashboard-main.is-admit-card {
+    display: block !important;
+    width: 210mm !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  .student-admit-view {
+    display: block !important;
+    width: 210mm;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  .student-admit-page {
+    page: admit-card;
+    display: flex !important;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 210mm;
+    min-height: 296mm;
+    margin: 0;
+    padding: 15mm 13mm 14mm;
+    border: 5px double #111;
+    box-shadow: none;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .student-admit-signatures {
+    margin-top: auto;
+    padding-top: 24mm;
+  }
+}
