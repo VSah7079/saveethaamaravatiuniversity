@@ -9,7 +9,7 @@ NODE_ENV=production
 PORT=5000
 HOST=0.0.0.0
 MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/saveetha-amaravati-portal?retryWrites=true&w=majority
-CLIENT_ORIGIN=https://yourdomain.com,https://www.yourdomain.com
+CLIENT_ORIGIN=https://sauni.in,https://www.sauni.in
 TRUST_PROXY_HOPS=1
 SESSION_HOURS=8
 IDLE_TIMEOUT_MINUTES=30
@@ -31,10 +31,10 @@ IDLE_TIMEOUT_MINUTES=30
    - **Environment variables:** Upar diye saare env vars daalein (`PORT` Hostinger auto-set kare to use unchanged rehne dein).
 4. **MongoDB Atlas → Network Access:** Apne Hostinger server ka IP (ya temporary setup ke liye `0.0.0.0/0` strong password ke saath) allowlist karein.
 5. Deploy karein aur check karein:
-   - `https://yourdomain.com/api/health` → `{"status":"ok","database":"connected"}`
-   - `https://yourdomain.com/` → Website
-   - `https://yourdomain.com/admin/login` → Admin login
-   - `https://yourdomain.com/login` → Student login
+   - `https://sauni.in/api/health` → `{"status":"ok","database":"connected"}`
+   - `https://sauni.in/` → Website
+   - `https://sauni.in/admin/login` → Admin login
+   - `https://sauni.in/login` → Student login
 
 ---
 
@@ -57,7 +57,7 @@ Nginx reverse proxy block (`/etc/nginx/sites-available/sau-portal`):
 
 ```nginx
 server {
-    server_name yourdomain.com www.yourdomain.com;
+    server_name sauni.in www.sauni.in;
     client_max_body_size 10M;
 
     location / {
@@ -75,7 +75,7 @@ Then enable SSL:
 ```bash
 sudo ln -s /etc/nginx/sites-available/sau-portal /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d yourdomain.com -d www.yourdomain.com
+sudo certbot --nginx -d sauni.in -d www.sauni.in
 ```
 
 ---

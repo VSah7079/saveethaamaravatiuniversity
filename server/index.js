@@ -42,7 +42,13 @@ const configuredClientOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean)
-  .map((origin) => new URL(origin).origin);
+  .map((origin) => {
+    try {
+      return new URL(origin).origin;
+    } catch {
+      throw new Error(`Invalid URL in CLIENT_ORIGIN: "${origin}"`);
+    }
+  });
 const allowedClientOrigins = new Set(configuredClientOrigins);
 if (process.env.NODE_ENV !== "production") {
   allowedClientOrigins.add("http://localhost:5173");
@@ -116,6 +122,22 @@ app.use((request, response, next) => {
   response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
   if (process.env.NODE_ENV === "production") {
     response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    response.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com data:",
+        "img-src 'self' data: blob: https:",
+        "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+      ].join("; "),
+    );
   }
   next();
 });
@@ -1313,7 +1335,18 @@ export async function startServer() {
     throw new Error("MONGODB_URI must be configured before starting in production.");
   }
   if (process.env.MONGODB_URI) {
-    await mongoose.connect(process.env.MONGODB_URI);
+    mongoose.connection.on("error", (error) => {
+      console.error("MongoDB connection error:", error.message);
+    });
+    mongoose.connection.on("disconnected", () => {
+      console.warn("MongoDB disconnected.");
+    });
+    mongoose.connection.on("reconnected", () => {
+      console.log("MongoDB reconnected.");
+    });
+    await mongoose.connect(process.env.MONGODB_URI, {
+      serverSelectionTimeoutMS: 10000,
+    });
     await Promise.all([
       Student.createIndexes(),
       StudentSession.createIndexes(),
@@ -1334,6 +1367,8 @@ export async function startServer() {
       console.log(`Serving production frontend from ${clientDistDir}`);
     }
   });
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
 
   const shutdown = (signal) => {
     console.log(`${signal} received; shutting down gracefully...`);
@@ -1346,6 +1381,13 @@ export async function startServer() {
 
   process.once("SIGTERM", () => shutdown("SIGTERM"));
   process.once("SIGINT", () => shutdown("SIGINT"));
+  process.once("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection:", reason);
+  });
+  process.once("uncaughtException", (error) => {
+    console.error("Uncaught exception:", error);
+    shutdown("uncaughtException");
+  });
 
   return server;
 }
