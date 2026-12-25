@@ -7,7 +7,8 @@
     "node": ">=20"
   },
   "scripts": {
-    "install:all": "npm --prefix server ci --omit=dev && npm --prefix client ci",
+    "postinstall": "npm --prefix server install --omit=dev && npm --prefix client install",
+    "install:all": "npm --prefix server install --omit=dev && npm --prefix client install",
     "build": "npm run build --prefix client",
     "start": "node server/index.js",
     "dev": "npm run dev --prefix server",

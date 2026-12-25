@@ -486,11 +486,14 @@ function sendStudentPhoto(response, student) {
   return response.send(student.photoData);
 }
 
+let lastDbErrorCode = "";
+
 app.get("/api/health", (_request, response) => {
   const connected = mongoose.connection.readyState === 1;
   response.status(connected ? 200 : 503).json({
     status: connected ? "ok" : "unavailable",
     database: connected ? "connected" : "disconnected",
+    ...(connected || !lastDbErrorCode ? {} : { reason: lastDbErrorCode }),
   });
 });
 
@@ -1323,54 +1326,79 @@ app.use((error, _request, response, _next) => {
 
 export async function startServer() {
   if (process.env.NODE_ENV === "production" && !process.env.CLIENT_ORIGIN) {
-    throw new Error("CLIENT_ORIGIN must be configured before starting in production.");
-  }
-  if (
+    console.error("CONFIG WARNING: CLIENT_ORIGIN is not set in production. Set https://sauni.in,https://www.sauni.in in Hostinger env vars.");
+  } else if (
     process.env.NODE_ENV === "production" &&
     [...allowedClientOrigins].some((origin) => origin.startsWith("http://"))
   ) {
-    throw new Error("CLIENT_ORIGIN must use HTTPS in production.");
+    console.error("CONFIG WARNING: CLIENT_ORIGIN contains an HTTP origin in production. Use HTTPS origins only.");
   }
-  if (!process.env.MONGODB_URI && process.env.NODE_ENV === "production") {
-    throw new Error("MONGODB_URI must be configured before starting in production.");
+  if (!process.env.MONGODB_URI) {
+    lastDbErrorCode = "missing_mongodb_uri";
+    console.error("CONFIG ERROR: MONGODB_URI is not set; database-backed API routes will return 503.");
   }
+
+  let shuttingDown = false;
+  let retryTimer = null;
+
+  async function connectMongoWithRetry() {
+    if (shuttingDown || !process.env.MONGODB_URI) return;
+    try {
+      await mongoose.connect(process.env.MONGODB_URI, {
+        serverSelectionTimeoutMS: 10000,
+      });
+      lastDbErrorCode = "";
+      await Promise.all([
+        Student.createIndexes(),
+        StudentSession.createIndexes(),
+        LoginAttempt.createIndexes(),
+        Admin.createIndexes(),
+        AdminSession.createIndexes(),
+        Inquiry.createIndexes(),
+        AdmissionApplication.createIndexes(),
+      ]);
+      console.log("Connected to MongoDB");
+    } catch (error) {
+      lastDbErrorCode = error?.name === "MongooseServerSelectionError"
+        ? "atlas_unreachable_check_ip_allowlist"
+        : "mongodb_connection_failed";
+      console.error(`MongoDB connection failed (${lastDbErrorCode}): ${error.message}`);
+      if (!shuttingDown) {
+        retryTimer = setTimeout(connectMongoWithRetry, 10000);
+        retryTimer.unref?.();
+      }
+    }
+  }
+
   if (process.env.MONGODB_URI) {
     mongoose.connection.on("error", (error) => {
       console.error("MongoDB connection error:", error.message);
     });
     mongoose.connection.on("disconnected", () => {
-      console.warn("MongoDB disconnected.");
+      if (!shuttingDown) console.warn("MongoDB disconnected.");
     });
     mongoose.connection.on("reconnected", () => {
+      lastDbErrorCode = "";
       console.log("MongoDB reconnected.");
     });
-    await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 10000,
-    });
-    await Promise.all([
-      Student.createIndexes(),
-      StudentSession.createIndexes(),
-      LoginAttempt.createIndexes(),
-      Admin.createIndexes(),
-      AdminSession.createIndexes(),
-      Inquiry.createIndexes(),
-      AdmissionApplication.createIndexes(),
-    ]);
-    console.log("Connected to MongoDB");
-  } else {
-    console.warn("MONGODB_URI is not set; database-backed API routes are unavailable.");
   }
 
   const server = app.listen(port, host, () => {
     console.log(`University portal listening on http://${host}:${port}`);
     if (existsSync(clientIndexPath)) {
       console.log(`Serving production frontend from ${clientDistDir}`);
+    } else {
+      console.warn(`Frontend build not found at ${clientIndexPath}. Run "npm run build" before starting.`);
     }
   });
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
 
+  connectMongoWithRetry();
+
   const shutdown = (signal) => {
+    shuttingDown = true;
+    if (retryTimer) clearTimeout(retryTimer);
     console.log(`${signal} received; shutting down gracefully...`);
     server.close(async () => {
       await mongoose.disconnect().catch(() => undefined);
