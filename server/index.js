@@ -30,7 +30,13 @@ import {
 } from "./lib/studentAuth.js";
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-const clientDistDir = resolve(currentDir, "../client/dist");
+const clientDistCandidates = [
+  resolve(currentDir, "../client/dist"),
+  resolve(process.cwd(), "client/dist"),
+  resolve(process.cwd(), "dist"),
+];
+const clientDistDir = clientDistCandidates.find((dir) => existsSync(join(dir, "index.html")))
+  || resolve(currentDir, "../client/dist");
 const clientIndexPath = join(clientDistDir, "index.html");
 
 dotenv.config({ path: join(currentDir, ".env") });
@@ -1310,6 +1316,12 @@ if (existsSync(clientIndexPath)) {
   app.get("*", (_request, response) => {
     response.setHeader("Cache-Control", "no-cache");
     return response.sendFile(clientIndexPath);
+  });
+} else {
+  app.get("*", (_request, response) => {
+    response.status(503).json({
+      message: "Frontend build (client/dist) is missing. Run 'npm run build' and redeploy.",
+    });
   });
 }
 
