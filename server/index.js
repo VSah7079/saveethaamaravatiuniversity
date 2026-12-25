@@ -4,7 +4,7 @@ import express from "express";
 import multer from "multer";
 import mongoose from "mongoose";
 import { randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AdmissionApplication from "./models/AdmissionApplication.js";
@@ -36,17 +36,21 @@ const clientIndexPath = join(clientDistDir, "index.html");
 dotenv.config({ path: join(currentDir, ".env") });
 
 const app = express();
-const port = Number(process.env.PORT) || 5000;
+const rawPort = process.env.PORT ? String(process.env.PORT).trim() : "";
+const isNamedSocket = Boolean(rawPort) && Number.isNaN(Number(rawPort));
+const listenPort = isNamedSocket ? rawPort : (Number(rawPort) || 5000);
 const host = process.env.HOST || "0.0.0.0";
 const configuredClientOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean)
-  .map((origin) => {
+  .flatMap((origin) => {
+    const candidate = /^https?:\/\//i.test(origin) ? origin : `https://${origin}`;
     try {
-      return new URL(origin).origin;
+      return [new URL(candidate).origin];
     } catch {
-      throw new Error(`Invalid URL in CLIENT_ORIGIN: "${origin}"`);
+      console.error(`CONFIG WARNING: Ignoring invalid CLIENT_ORIGIN entry "${origin}".`);
+      return [];
     }
   });
 const allowedClientOrigins = new Set(configuredClientOrigins);
@@ -1284,6 +1288,11 @@ app.all("/api/*", (_request, response) => {
 });
 
 if (existsSync(clientIndexPath)) {
+  const logoPath = join(clientDistDir, "university-logo.png");
+  app.get("/favicon.ico", (_request, response) => {
+    if (existsSync(logoPath)) return response.sendFile(logoPath);
+    return response.status(204).end();
+  });
   app.use(
     "/assets",
     express.static(join(clientDistDir, "assets"), {
@@ -1383,14 +1392,21 @@ export async function startServer() {
     });
   }
 
-  const server = app.listen(port, host, () => {
-    console.log(`University portal listening on http://${host}:${port}`);
-    if (existsSync(clientIndexPath)) {
-      console.log(`Serving production frontend from ${clientDistDir}`);
-    } else {
+  const onListening = () => {
+    console.log(
+      `University portal listening (${isNamedSocket ? `socket ${listenTargetLabel()}` : `http://${host}:${listenPort}`}) | node=${process.version} | env=${process.env.NODE_ENV || "development"} | dist=${existsSync(clientIndexPath)} | hasMongoUri=${Boolean(process.env.MONGODB_URI)}`,
+    );
+    console.log(`Allowed origins: ${[...allowedClientOrigins].join(", ") || "(none)"}`);
+    if (!existsSync(clientIndexPath)) {
       console.warn(`Frontend build not found at ${clientIndexPath}. Run "npm run build" before starting.`);
     }
-  });
+  };
+  function listenTargetLabel() {
+    return String(listenPort);
+  }
+  const server = isNamedSocket
+    ? app.listen(listenPort, onListening)
+    : app.listen(listenPort, host, onListening);
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
 
@@ -1420,9 +1436,30 @@ export async function startServer() {
   return server;
 }
 
-const isDirectExecution =
-  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isDirectExecution) {
+function isRunningUnderTest() {
+  return (
+    Boolean(process.env.NODE_TEST_CONTEXT) ||
+    process.execArgv.some((arg) => arg === "--test") ||
+    process.argv.some((arg) => /\.test\.[cm]?js$/i.test(arg))
+  );
+}
+
+function isEntryModule() {
+  if (!process.argv[1]) return true;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+  }
+}
+
+const isHostedLoader =
+  Boolean(process.env.LSNODE_SOCKET) ||
+  Boolean(process.env.PASSENGER_APP_ENV) ||
+  Boolean(process.env.pm_id) ||
+  /lsnode|passenger|pm2/i.test(process.argv[1] || "");
+
+if (!isRunningUnderTest() && (isEntryModule() || isHostedLoader || process.env.NODE_ENV === "production")) {
   startServer().catch((error) => {
     console.error("API startup failed:", error);
     process.exitCode = 1;

@@ -24,11 +24,13 @@ IDLE_TIMEOUT_MINUTES=30
 1. Project ko GitHub par push karein (confirm karein ki `.env` aur `node_modules/` push **na** hon).
 2. Hostinger hPanel → **Websites → Add Website → Node.js Web App** select karein aur apni GitHub repo connect karein.
 3. Settings:
-   - **Node version:** `20` or `22`
-   - **Install command:** `npm run install:all`
+   - **Node version:** `22` LTS (required: `>=20.19.0` for Mongoose 9 / MongoDB 7)
+   - **Application root:** `/` (repository root)
+   - **Startup / Entry file:** `server/index.js`
+   - **Install command:** `npm install` (or `npm run install:all` — `postinstall` auto-installs `server` prod deps + `client` build deps including Vite even when `NODE_ENV=production`)
    - **Build command:** `npm run build`
    - **Start command:** `npm start`
-   - **Environment variables:** Upar diye saare env vars daalein (`PORT` Hostinger auto-set kare to use unchanged rehne dein).
+   - **Environment variables:** Upar diye saare env vars daalein (`PORT` Hostinger auto-set kare to use unchanged rehne dein; named Unix sockets bhi supported hain).
 4. **MongoDB Atlas → Network Access:** Apne Hostinger server ka IP (ya temporary setup ke liye `0.0.0.0/0` strong password ke saath) allowlist karein.
 5. Deploy karein aur check karein:
    - `https://sauni.in/api/health` → `{"status":"ok","database":"connected"}`
@@ -85,4 +87,5 @@ sudo certbot --nginx -d sauni.in -d www.sauni.in
 - [ ] `NODE_ENV=production` set ho (taaki `Secure` cookie + HSTS enable rahe).
 - [ ] `CLIENT_ORIGIN` mein sirf apna live HTTPS domain ho (old ngrok URL hata dein).
 - [ ] `TRUST_PROXY_HOPS=1` set ho behind Nginx/Hostinger proxy.
-- [ ] `/api/health` → `200 ok`, DB `connected`.
+- [ ] `/api/health` → `200 ok`, DB `connected` (agar `reason` mein `atlas_unreachable_check_ip_allowlist` aaye to Atlas Network Access mein `0.0.0.0/0` allow karein).
+- [ ] Agar Hostinger phir bhi `503` dikhaye to hPanel → **Node.js → Logs** check karein aur verify karein ki Startup file **`server/index.js`** aur Node version **`22`** hai.
