@@ -222,7 +222,7 @@ function AdmissionForm({ onClose }) {
         method: "POST",
         body: payload,
       });
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(result.message || "We couldn't submit your application.");

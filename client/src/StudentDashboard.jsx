@@ -211,10 +211,6 @@ function StudentDashboard({
   const canViewAdmitCard = student.documentAccess?.admitCard !== false;
   const canViewResults = student.documentAccess?.results !== false;
 
-  function showPreviewNotice(label) {
-    setNotice(`${label} will be available when student portal services are connected.`);
-  }
-
   async function signOut() {
     setIsSigningOut(true);
     setNotice("");
@@ -323,7 +319,15 @@ function StudentDashboard({
               >
                 My Profile
               </button>
-              <button type="button" onClick={() => showPreviewNotice("Academic records")}>Academic Records</button>
+              {canViewResults && (
+                <button
+                  type="button"
+                  className={resultsOpen ? "is-selected" : undefined}
+                  onClick={openResults}
+                >
+                  Academic Records
+                </button>
+              )}
             </div>
           )}
 

@@ -36,15 +36,10 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
     const reason = params.get("reason");
     if (reason === "inactive") {
       setMessage("You were signed out after inactivity. Please sign in again.");
-      return undefined;
-    }
-    if (reason === "expired") {
+    } else if (reason === "expired") {
       setMessage("Your session has expired. Please sign in again.");
-      return undefined;
-    }
-    if (reason === "signed-out") {
+    } else if (reason === "signed-out") {
       setMessage("You have been signed out safely.");
-      return undefined;
     }
 
     if (portalName !== "Student portal" && portalName !== "Administrator portal") {
@@ -53,11 +48,16 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
 
     let cancelled = false;
     const isStudent = portalName === "Student portal";
-    fetch(isStudent ? "/api/students/me?check=1" : "/api/admin/me?check=1", {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    })
-      .then(async (response) => {
+
+    async function redirectIfAuthenticated(fromBackForward = false) {
+      try {
+        const response = await fetch(
+          isStudent ? "/api/students/me?check=1" : "/api/admin/me?check=1",
+          {
+            headers: { Accept: "application/json" },
+            cache: "no-store",
+          },
+        );
         if (cancelled || !response.ok) return;
         const result = await response.json().catch(() => ({}));
         if (isStudent && result.student?.passwordResetRequired) {
@@ -65,12 +65,25 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
           window.location.replace(`/student/change-password?returnTo=${encodeURIComponent(returnTo)}`);
           return;
         }
-        window.location.replace(isStudent ? getStudentDestination() : getAdminDestination());
-      })
-      .catch(() => undefined);
+        const target = isStudent
+          ? (fromBackForward ? "/" : getStudentDestination())
+          : getAdminDestination();
+        window.location.replace(target);
+      } catch {
+        // Ignore transient network errors while checking existing session.
+      }
+    }
+
+    redirectIfAuthenticated(false);
+
+    function handlePageShow(event) {
+      if (event.persisted) redirectIfAuthenticated(true);
+    }
+    window.addEventListener("pageshow", handlePageShow);
 
     return () => {
       cancelled = true;
+      window.removeEventListener("pageshow", handlePageShow);
     };
   }, [portalName]);
 
@@ -99,9 +112,11 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
         }
         if (isStudent && result.passwordResetRequired) {
           const returnTo = getStudentDestination();
-          window.location.assign(`/student/change-password?returnTo=${encodeURIComponent(returnTo)}`);
+          window.location.replace(`/student/change-password?returnTo=${encodeURIComponent(returnTo)}`);
         } else {
-          window.location.assign(isStudent ? getStudentDestination() : getAdminDestination());
+          const destination = isStudent ? getStudentDestination() : getAdminDestination();
+          window.history.replaceState(null, "", "/");
+          window.location.assign(destination);
         }
       } catch (error) {
         setMessage(error instanceof Error ? error.message : "Sign-in failed. Please try again.");

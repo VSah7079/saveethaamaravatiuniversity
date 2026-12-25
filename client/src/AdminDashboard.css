@@ -148,7 +148,8 @@
   letter-spacing: .3px;
 }
 .admin-field b { color: #a52b32; }
-.admin-field input {
+.admin-field input,
+.admin-field select {
   width: 100%;
   min-width: 0;
   min-height: 39px;
@@ -160,7 +161,8 @@
   color: #20304a;
   font: 400 12px Inter, "DM Sans", sans-serif;
 }
-.admin-field input:focus {
+.admin-field input:focus,
+.admin-field select:focus {
   border-color: #687ca0;
   box-shadow: 0 0 0 3px rgba(48, 71, 111, .09);
 }

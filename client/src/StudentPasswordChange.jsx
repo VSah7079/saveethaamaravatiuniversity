@@ -95,7 +95,9 @@ function StudentPasswordChange() {
       }
       if (!response.ok) throw new Error(result.message || "Password could not be changed.");
       setMessage(result.message);
-      window.location.replace(getStudentDestination());
+      const destination = getStudentDestination();
+      window.history.replaceState(null, "", "/");
+      window.location.assign(destination);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Password could not be changed.");
     } finally {

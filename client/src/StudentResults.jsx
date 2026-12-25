@@ -353,7 +353,7 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
             <li>ESE : End Semester Exam</li>
             <li>IA : Internal Assessment</li>
             <li>AB : Absent</li>
-            <li>NA : Not Application</li>
+            <li>NA : Not Applicable</li>
             <li>CA : Cancellation of Assessment</li>
             <li>UMC : UnFair Mean Case</li>
             <li>* : Passed Under Regulation(UR)</li>

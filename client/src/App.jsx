@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import AdmissionForm from "./AdmissionForm.jsx";
 import LoginPortal from "./LoginPortal.jsx";
 import PortalLogin from "./PortalLogin.jsx";
@@ -8,13 +8,18 @@ import StudentPasswordChange from "./StudentPasswordChange.jsx";
 import {
   ArrowRight,
   ArrowUp,
+  Award,
   BookOpen,
   Building2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  CreditCard,
   GraduationCap,
+  IdCard,
   Landmark,
+  LogOut,
   MapPin,
   Mail,
   Menu,
@@ -275,6 +280,100 @@ function UniversitySite() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [admissionOpen, setAdmissionOpen] = useState(false);
   const [universityAboutExpanded, setUniversityAboutExpanded] = useState(false);
+  const [activeStudent, setActiveStudent] = useState(null);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const profileMenuRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkStudentSession() {
+      try {
+        const response = await fetch("/api/students/me?check=1", {
+          headers: { Accept: "application/json" },
+          cache: "no-store",
+        });
+        if (cancelled) return;
+        if (!response.ok) {
+          setActiveStudent(null);
+          setProfileMenuOpen(false);
+          return;
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!cancelled && result.student && typeof result.student === "object") {
+          setActiveStudent(result.student);
+        }
+      } catch {
+        // Keep current UI state on transient network errors.
+      }
+    }
+
+    checkStudentSession();
+
+    const handlePageShow = () => checkStudentSession();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") checkStudentSession();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!profileMenuOpen) return undefined;
+
+    function handleClickOutside(event) {
+      if (profileMenuRef.current && !profileMenuRef.current.contains(event.target)) {
+        setProfileMenuOpen(false);
+      }
+    }
+
+    function handleEscape(event) {
+      if (event.key === "Escape") setProfileMenuOpen(false);
+    }
+
+    document.addEventListener("mousedown", handleClickOutside);
+    window.addEventListener("keydown", handleEscape);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, [profileMenuOpen]);
+
+  async function handleStudentLogout() {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/student/logout", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+      });
+    } finally {
+      setActiveStudent(null);
+      setProfileMenuOpen(false);
+      setSigningOut(false);
+    }
+  }
+
+  const activeStudentName = activeStudent?.fullName?.trim() || "Student";
+  const activeStudentPhoto = typeof activeStudent?.photoUrl === "string"
+    ? activeStudent.photoUrl.trim()
+    : "";
+  const activeStudentInitials = activeStudentName
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+  const studentNeedsPasswordReset = Boolean(activeStudent?.passwordResetRequired);
+  const canViewIdCard = !studentNeedsPasswordReset && activeStudent?.documentAccess?.idCard !== false;
+  const canViewAdmitCard = !studentNeedsPasswordReset && activeStudent?.documentAccess?.admitCard !== false;
+  const canViewResults = !studentNeedsPasswordReset && activeStudent?.documentAccess?.results !== false;
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
@@ -308,9 +407,96 @@ function UniversitySite() {
               +91 80621 82405
             </a>
           </div>
-          <a className="utility-login" href="/portal">
-            Login
-          </a>
+          {activeStudent ? (
+            <div className="utility-profile" ref={profileMenuRef}>
+              <button
+                type="button"
+                className="utility-profile-trigger"
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                onClick={() => setProfileMenuOpen((open) => !open)}
+              >
+                <span className="utility-profile-avatar">
+                  {activeStudentInitials || "S"}
+                  {activeStudentPhoto && !studentNeedsPasswordReset && (
+                    <img
+                      src={activeStudentPhoto}
+                      alt=""
+                      onError={(event) => event.currentTarget.remove()}
+                    />
+                  )}
+                </span>
+                <span className="utility-profile-name">{activeStudentName}</span>
+                <ChevronDown size={14} aria-hidden="true" />
+              </button>
+
+              {profileMenuOpen && (
+                <div className="utility-profile-menu" role="menu" aria-label="Student account">
+                  <div className="utility-profile-menu-header">
+                    <span className="utility-profile-menu-avatar">
+                      {activeStudentInitials || "S"}
+                      {activeStudentPhoto && !studentNeedsPasswordReset && (
+                        <img
+                          src={activeStudentPhoto}
+                          alt=""
+                          onError={(event) => event.currentTarget.remove()}
+                        />
+                      )}
+                    </span>
+                    <div>
+                      <strong>{activeStudentName}</strong>
+                      <span>
+                        {studentNeedsPasswordReset
+                          ? "Change temporary password"
+                          : activeStudent.enrollmentNo || activeStudent.email}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="utility-profile-menu-links">
+                    <a
+                      role="menuitem"
+                      href={studentNeedsPasswordReset ? "/student/change-password" : "/student/dashboard"}
+                    >
+                      <UserRound size={15} />
+                      {studentNeedsPasswordReset ? "Change Password" : "My Dashboard"}
+                    </a>
+                    {canViewIdCard && (
+                      <a role="menuitem" href="/student/dashboard/id-card">
+                        <IdCard size={15} />
+                        ID Card
+                      </a>
+                    )}
+                    {canViewAdmitCard && (
+                      <a role="menuitem" href="/student/dashboard/admit-card">
+                        <CreditCard size={15} />
+                        Admit Card
+                      </a>
+                    )}
+                    {canViewResults && (
+                      <a role="menuitem" href="/student/dashboard/results">
+                        <Award size={15} />
+                        Results
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="utility-profile-logout"
+                      onClick={handleStudentLogout}
+                      disabled={signingOut}
+                    >
+                      <LogOut size={15} />
+                      {signingOut ? "Signing out..." : "Logout"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <a className="utility-login" href="/portal">
+              Login
+            </a>
+          )}
         </div>
       </div>
 

@@ -1,0 +1,16 @@
+{
+  "name": "saveetha-amaravati-university-portal",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "install:all": "npm ci --prefix server && npm ci --prefix client",
+    "build": "npm run build --prefix client",
+    "start": "node server/index.js",
+    "dev": "npm run dev --prefix server",
+    "test": "npm test --prefix server"
+  }
+}

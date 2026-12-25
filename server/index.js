@@ -4,7 +4,8 @@ import express from "express";
 import multer from "multer";
 import mongoose from "mongoose";
 import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import AdmissionApplication from "./models/AdmissionApplication.js";
 import Admin from "./models/Admin.js";
@@ -28,10 +29,15 @@ import {
   verifyPassword,
 } from "./lib/studentAuth.js";
 
-dotenv.config();
+const currentDir = dirname(fileURLToPath(import.meta.url));
+const clientDistDir = resolve(currentDir, "../client/dist");
+const clientIndexPath = join(clientDistDir, "index.html");
+
+dotenv.config({ path: join(currentDir, ".env") });
 
 const app = express();
 const port = Number(process.env.PORT) || 5000;
+const host = process.env.HOST || "0.0.0.0";
 const configuredClientOrigins = (process.env.CLIENT_ORIGIN || "http://localhost:5173")
   .split(",")
   .map((origin) => origin.trim())
@@ -96,7 +102,7 @@ const upload = multer({
 });
 const studentPhotoUpload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 30, fieldSize: 16 * 1024 },
+  limits: { fileSize: 2 * 1024 * 1024, files: 1, fields: 30, fieldSize: 512 * 1024 },
   fileFilter: filterUploadedFile,
 });
 
@@ -107,6 +113,10 @@ app.use((request, response, next) => {
   response.setHeader("X-Content-Type-Options", "nosniff");
   response.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   response.setHeader("X-Frame-Options", "DENY");
+  response.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  if (process.env.NODE_ENV === "production") {
+    response.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
   next();
 });
 app.use(cors({ origin: [...allowedClientOrigins], credentials: true }));
@@ -1010,7 +1020,7 @@ app.delete("/api/admin/students/:id", requireAllowedOrigin, requireAdminSession,
   }
 });
 
-app.post("/api/inquiries", async (request, response, next) => {
+app.post("/api/inquiries", requireAllowedOrigin, async (request, response, next) => {
   const { name, email, phone, program } = request.body ?? {};
 
   if (
@@ -1036,6 +1046,14 @@ app.post("/api/inquiries", async (request, response, next) => {
   }
 
   try {
+    const rateLimit = await recordLoginAttempt(
+      request.ip || request.socket.remoteAddress || "unknown",
+      "inquiry",
+    );
+    if (rateLimit.attempts > 20) {
+      return response.status(429).json({ message: "Too many enquiries submitted. Please try again shortly." });
+    }
+
     const inquiry = await Inquiry.create({
       name: name.trim(),
       email: email.trim().toLowerCase(),
@@ -1048,7 +1066,7 @@ app.post("/api/inquiries", async (request, response, next) => {
   }
 });
 
-app.post("/api/applications", upload.fields(applicationUploadFields), async (request, response, next) => {
+app.post("/api/applications", requireAllowedOrigin, upload.fields(applicationUploadFields), async (request, response, next) => {
   let application;
   try {
     application = JSON.parse(request.body?.application ?? "");
@@ -1184,6 +1202,14 @@ app.post("/api/applications", upload.fields(applicationUploadFields), async (req
   }
 
   try {
+    const rateLimit = await recordLoginAttempt(
+      request.ip || request.socket.remoteAddress || "unknown",
+      "application",
+    );
+    if (rateLimit.attempts > 15) {
+      return response.status(429).json({ message: "Too many applications submitted. Please try again later." });
+    }
+
     const savedApplication = await AdmissionApplication.create({
       ...application,
       candidateName: application.candidateName.trim(),
@@ -1228,12 +1254,39 @@ app.post("/api/applications", upload.fields(applicationUploadFields), async (req
   }
 });
 
+app.all("/api/*", (_request, response) => {
+  response.status(404).json({ message: "API endpoint not found." });
+});
+
+if (existsSync(clientIndexPath)) {
+  app.use(
+    "/assets",
+    express.static(join(clientDistDir, "assets"), {
+      immutable: true,
+      maxAge: "1y",
+      fallthrough: false,
+    }),
+  );
+  app.use(
+    express.static(clientDistDir, {
+      index: false,
+      maxAge: "1d",
+    }),
+  );
+  app.get("*", (_request, response) => {
+    response.setHeader("Cache-Control", "no-cache");
+    return response.sendFile(clientIndexPath);
+  });
+}
+
 app.use((error, _request, response, _next) => {
   if (error instanceof multer.MulterError) {
     const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
-    const message = status === 413
+    const message = error.code === "LIMIT_FILE_SIZE"
       ? "Each uploaded file must be 2 MB or smaller."
-      : "Please check the uploaded files and try again.";
+      : error.code === "LIMIT_FIELD_VALUE"
+        ? "Submitted form data is too large. Please reduce entries and try again."
+        : "Please check the uploaded files and try again.";
     return response.status(status).json({ message });
   }
   if (error.code === "INVALID_UPLOAD_TYPE") {
@@ -1267,15 +1320,34 @@ export async function startServer() {
       LoginAttempt.createIndexes(),
       Admin.createIndexes(),
       AdminSession.createIndexes(),
+      Inquiry.createIndexes(),
+      AdmissionApplication.createIndexes(),
     ]);
     console.log("Connected to MongoDB");
   } else {
     console.warn("MONGODB_URI is not set; database-backed API routes are unavailable.");
   }
 
-  return app.listen(port, () => {
-    console.log(`University portal API listening on http://localhost:${port}`);
+  const server = app.listen(port, host, () => {
+    console.log(`University portal listening on http://${host}:${port}`);
+    if (existsSync(clientIndexPath)) {
+      console.log(`Serving production frontend from ${clientDistDir}`);
+    }
   });
+
+  const shutdown = (signal) => {
+    console.log(`${signal} received; shutting down gracefully...`);
+    server.close(async () => {
+      await mongoose.disconnect().catch(() => undefined);
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(1), 10000).unref();
+  };
+
+  process.once("SIGTERM", () => shutdown("SIGTERM"));
+  process.once("SIGINT", () => shutdown("SIGINT"));
+
+  return server;
 }
 
 const isDirectExecution =

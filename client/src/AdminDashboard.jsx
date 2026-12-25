@@ -49,6 +49,16 @@ function computeSemesterTotals(subjects = []) {
   return { theoryMax, theoryObtained, practicalMax, practicalObtained, total };
 }
 
+const semesterOptions = Array.from({ length: 10 }, (_, index) => String(index + 1));
+
+function getSemesterSelectOptions(currentValue) {
+  const value = String(currentValue ?? "").trim();
+  if (value && !semesterOptions.includes(value)) {
+    return [value, ...semesterOptions];
+  }
+  return semesterOptions;
+}
+
 const profileFields = [
   ["enrollmentNo", "Enrollment number", true],
   ["fullName", "Full name", true],
@@ -246,26 +256,33 @@ function AdminDashboard() {
   }
 
   function addResultSemester() {
-    setForm((current) => ({
-      ...current,
-      results: [
-        ...current.results,
-        {
-          semester: current.semester || String(current.results.length + 1),
-          academicSession: current.academicSession || "",
-          subjects: [
-            {
-              subjectCode: "",
-              subjectName: "",
-              theoryMax: 70,
-              theoryObtained: "",
-              practicalMax: 30,
-              practicalObtained: "",
-            },
-          ],
-        },
-      ],
-    }));
+    setForm((current) => {
+      const used = new Set(current.results.map((entry) => String(entry.semester || "").trim()));
+      const preferred = String(current.semester || "").trim();
+      const nextSem = preferred && !used.has(preferred)
+        ? preferred
+        : semesterOptions.find((option) => !used.has(option)) || preferred || "1";
+      return {
+        ...current,
+        results: [
+          ...current.results,
+          {
+            semester: nextSem,
+            academicSession: current.academicSession || "",
+            subjects: [
+              {
+                subjectCode: "",
+                subjectName: "",
+                theoryMax: 70,
+                theoryObtained: "",
+                practicalMax: 30,
+                practicalObtained: "",
+              },
+            ],
+          },
+        ],
+      };
+    });
   }
 
   function updateResultSemester(semIndex, key, value) {
@@ -709,15 +726,31 @@ function AdminDashboard() {
               {profileFields.map(([key, label, required]) => (
                 <label className={`admin-field ${key === "address" ? "admin-field-wide" : ""}`} key={key}>
                   <span>{label}{required && <b> *</b>}</span>
-                  <input
-                    type={key === "email" ? "email" : key === "dateOfBirth" ? "date" : "text"}
-                    name={key}
-                    value={form[key]}
-                    onChange={updateField}
-                    required={required}
-                    maxLength={key === "photoUrl" ? 2048 : undefined}
-                    placeholder={key === "photoUrl" ? "https://... or /images/..." : ""}
-                  />
+                  {key === "semester" ? (
+                    <select
+                      name={key}
+                      value={form[key]}
+                      onChange={updateField}
+                      required={required}
+                    >
+                      <option value="">Select semester</option>
+                      {getSemesterSelectOptions(form[key]).map((option) => (
+                        <option key={option} value={option}>
+                          {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={key === "email" ? "email" : key === "dateOfBirth" ? "date" : "text"}
+                      name={key}
+                      value={form[key]}
+                      onChange={updateField}
+                      required={required}
+                      maxLength={key === "photoUrl" ? 2048 : undefined}
+                      placeholder={key === "photoUrl" ? "https://... or /images/..." : ""}
+                    />
+                  )}
                 </label>
               ))}
             </div>
@@ -863,14 +896,18 @@ function AdminDashboard() {
                         <div className="admin-result-semester-header">
                           <label className="admin-field">
                             <span>Semester *</span>
-                            <input
-                              type="text"
+                            <select
                               value={entry.semester}
-                              maxLength={40}
-                              placeholder="e.g. 6"
                               required
                               onChange={(event) => updateResultSemester(semIndex, "semester", event.target.value)}
-                            />
+                            >
+                              <option value="">Select semester</option>
+                              {getSemesterSelectOptions(entry.semester).map((option) => (
+                                <option key={option} value={option}>
+                                  {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                                </option>
+                              ))}
+                            </select>
                           </label>
                           <label className="admin-field">
                             <span>Academic session</span>
