@@ -17,7 +17,9 @@ import {
   Plus,
   Search,
   ShieldCheck,
+  Stamp,
   Trash2,
+  Upload,
   UserPlus,
   UserRound,
   Users,
@@ -165,6 +167,12 @@ function AdminDashboard() {
   const [inquiries, setInquiries] = useState([]);
   const [applications, setApplications] = useState([]);
 
+  const [idCardSealUrl, setIdCardSealUrl] = useState("");
+  const [sealFile, setSealFile] = useState(null);
+  const [sealPreviewUrl, setSealPreviewUrl] = useState("");
+  const [sealSaving, setSealSaving] = useState(false);
+  const sealInputRef = useRef(null);
+
   const [students, setStudents] = useState([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
@@ -212,6 +220,16 @@ function AdminDashboard() {
   }, [form.photoUrl, photoFile, storedPhotoPath]);
 
   useEffect(() => {
+    if (!sealFile) {
+      setSealPreviewUrl(idCardSealUrl);
+      return undefined;
+    }
+    const previewUrl = URL.createObjectURL(sealFile);
+    setSealPreviewUrl(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [idCardSealUrl, sealFile]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadAdminData() {
@@ -234,11 +252,12 @@ function AdminDashboard() {
         const query = new URLSearchParams({ page: String(page) });
         if (search) query.set("search", search);
 
-        const [studentsRes, overviewRes, inquiriesRes, applicationsRes] = await Promise.all([
+        const [studentsRes, overviewRes, inquiriesRes, applicationsRes, settingsRes] = await Promise.all([
           fetch(`/api/admin/students?${query}`, { headers: { Accept: "application/json" }, cache: "no-store" }),
           fetch("/api/admin/overview", { headers: { Accept: "application/json" }, cache: "no-store" }),
           fetch("/api/admin/inquiries", { headers: { Accept: "application/json" }, cache: "no-store" }),
           fetch("/api/admin/applications", { headers: { Accept: "application/json" }, cache: "no-store" }),
+          fetch("/api/admin/settings", { headers: { Accept: "application/json" }, cache: "no-store" }),
         ]);
 
         if (studentsRes.status === 401 || overviewRes.status === 401) {
@@ -254,6 +273,7 @@ function AdminDashboard() {
         const overviewResult = overviewRes.ok ? await responseJson(overviewRes) : null;
         const inquiriesResult = inquiriesRes.ok ? await responseJson(inquiriesRes) : null;
         const applicationsResult = applicationsRes.ok ? await responseJson(applicationsRes) : null;
+        const settingsResult = settingsRes.ok ? await responseJson(settingsRes) : null;
 
         if (!cancelled) {
           setAdmin(adminResult.admin);
@@ -263,6 +283,9 @@ function AdminDashboard() {
           if (overviewResult?.stats) setOverview(overviewResult);
           if (Array.isArray(inquiriesResult?.inquiries)) setInquiries(inquiriesResult.inquiries);
           if (Array.isArray(applicationsResult?.applications)) setApplications(applicationsResult.applications);
+          if (settingsResult && typeof settingsResult.idCardSealUrl === "string") {
+            setIdCardSealUrl(settingsResult.idCardSealUrl);
+          }
         }
       } catch (requestError) {
         if (!cancelled) {
@@ -831,6 +854,64 @@ function AdminDashboard() {
     }
   }
 
+  async function uploadIdCardSeal(event) {
+    event.preventDefault();
+    if (!sealFile) return;
+    setSealSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const payload = new FormData();
+      payload.append("seal", sealFile);
+      const response = await fetch("/api/admin/settings/id-card-seal", {
+        method: "POST",
+        headers: { Accept: "application/json" },
+        body: payload,
+      });
+      const result = await responseJson(response);
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+      if (!response.ok) throw new Error(result.message || "Seal upload failed.");
+      setIdCardSealUrl(result.idCardSealUrl || "");
+      setSealFile(null);
+      if (sealInputRef.current) sealInputRef.current.value = "";
+      setNotice(result.message || "ID card seal uploaded.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Seal upload failed.");
+    } finally {
+      setSealSaving(false);
+    }
+  }
+
+  async function removeIdCardSeal() {
+    if (!window.confirm("Remove the custom seal and revert to the default centered seal?")) return;
+    setSealSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/admin/settings/id-card-seal", {
+        method: "DELETE",
+        headers: { Accept: "application/json" },
+      });
+      const result = await responseJson(response);
+      if (response.status === 401) {
+        redirectToLogin();
+        return;
+      }
+      if (!response.ok) throw new Error(result.message || "Could not remove seal.");
+      setIdCardSealUrl("");
+      setSealFile(null);
+      if (sealInputRef.current) sealInputRef.current.value = "";
+      setNotice(result.message || "Custom seal removed.");
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : "Could not remove seal.");
+    } finally {
+      setSealSaving(false);
+    }
+  }
+
   function downloadCredentials() {
     const data = credentials.map((credential) => ({
       loginEmail: credential.email,
@@ -887,12 +968,14 @@ function AdminDashboard() {
     import: ["Bulk CSV Import", "Import up to 100 enrolled student records at once."],
     inquiries: ["Website Inquiries", "Latest enquiries submitted from the university homepage."],
     admissions: ["Admission Applications", "Latest online admission applications submitted via the portal."],
+    seal: ["ID Card Seal", "Upload the official seal image shown centered above the signature on every student ID card."],
   };
 
   const navItems = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
     { id: "students", label: "Students", icon: Users, badge: stats.totalStudents || total },
     { id: "form", label: editingId ? "Edit Student" : "Add Student", icon: UserPlus },
+    { id: "seal", label: "ID Card Seal", icon: Stamp },
     { id: "import", label: "CSV Import", icon: FileSpreadsheet },
     { id: "inquiries", label: "Inquiries", icon: MessageSquare, badge: stats.totalInquiries },
     { id: "admissions", label: "Admissions", icon: FileText, badge: stats.totalApplications },
@@ -1168,6 +1251,9 @@ function AdminDashboard() {
                     </li>
                   </ul>
                   <div className="admin-quick-links">
+                    <button type="button" className="admin-secondary-button" onClick={() => selectTab("seal")}>
+                      <Stamp size={14} /> Manage ID Card Seal
+                    </button>
                     <button type="button" className="admin-secondary-button" onClick={() => selectTab("import")}>
                       <FileSpreadsheet size={14} /> Bulk CSV Import
                     </button>
@@ -1777,6 +1863,84 @@ function AdminDashboard() {
                   </button>
                 </div>
               </form>
+            </section>
+          )}
+
+          {activeTab === "seal" && (
+            <section className="admin-card" aria-labelledby="admin-seal-title">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">ID CARD SETTINGS</span>
+                  <h2 id="admin-seal-title">Authorized Signatory Seal</h2>
+                </div>
+                {idCardSealUrl && (
+                  <button
+                    type="button"
+                    className="admin-secondary-button admin-delete-button"
+                    onClick={removeIdCardSeal}
+                    disabled={sealSaving}
+                  >
+                    <Trash2 size={14} /> Remove custom seal
+                  </button>
+                )}
+              </div>
+
+              <div className="admin-seal-grid">
+                <div className="admin-seal-preview-box">
+                  <span className="admin-seal-preview-label">
+                    {sealFile
+                      ? "New seal preview (unsaved)"
+                      : idCardSealUrl
+                        ? "Active custom seal"
+                        : "Default seal (upload your image to replace)"}
+                  </span>
+                  <div className="admin-seal-stage">
+                    {sealPreviewUrl ? (
+                      <img src={sealPreviewUrl} alt="ID card seal preview" className="admin-seal-preview-img" />
+                    ) : (
+                      <div className="admin-seal-empty">
+                        <Stamp size={34} />
+                        <span>Centered default vector seal is active</span>
+                      </div>
+                    )}
+                    <div className="admin-seal-sign-line" aria-hidden="true" />
+                    <small>Sign. of Authorized Signatory</small>
+                  </div>
+                </div>
+
+                <form className="admin-seal-form" onSubmit={uploadIdCardSeal}>
+                  <p className="admin-import-desc">
+                    Upload a <strong>transparent PNG</strong> (recommended), JPG, or WebP seal image (max 2 MB).
+                    It will appear <strong>centered above &ldquo;Sign. of Authorized Signatory&rdquo;</strong> on every
+                    student&apos;s ID card and downloaded PDF.
+                  </p>
+                  <label className="admin-field">
+                    <span>Choose seal image *</span>
+                    <input
+                      ref={sealInputRef}
+                      type="file"
+                      accept="image/png,image/jpeg,image/webp"
+                      required
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        if (file && file.size > 2 * 1024 * 1024) {
+                          setError("Seal image must be 2 MB or smaller.");
+                          event.target.value = "";
+                          setSealFile(null);
+                          return;
+                        }
+                        setError("");
+                        setSealFile(file);
+                      }}
+                    />
+                  </label>
+                  <div className="admin-form-submit-bar">
+                    <button type="submit" className="admin-primary-button" disabled={!sealFile || sealSaving}>
+                      <Upload size={15} /> {sealSaving ? "Uploading..." : "Upload seal"}
+                    </button>
+                  </div>
+                </form>
+              </div>
             </section>
           )}
 

@@ -152,29 +152,37 @@ function StudentIdCard({ student, onClose }) {
 
           <div className="student-id-signature">
             <div className="student-id-auth-marks" aria-hidden="true">
-              <svg className="student-id-seal" viewBox="0 0 120 120" width="64" height="64">
-                <defs>
-                  <path id="sau-seal-top" d="M 18,60 A 42,42 0 1,1 102,60" />
-                  <path id="sau-seal-bottom" d="M 102,60 A 42,42 0 1,1 18,60" />
-                </defs>
-                <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="3" />
-                <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" />
-                <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                <text fontSize="7.4" fontWeight="700" fill="currentColor" letterSpacing="1.1">
-                  <textPath href="#sau-seal-top" startOffset="50%" textAnchor="middle">
-                    SAVEETHA AMARAVATI UNIV.
-                  </textPath>
-                </text>
-                <text fontSize="6.8" fontWeight="700" fill="currentColor" letterSpacing="1.1">
-                  <textPath href="#sau-seal-bottom" startOffset="50%" textAnchor="middle">
-                    VIJAYAWADA • AP
-                  </textPath>
-                </text>
-                <text x="60" y="57" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="currentColor">SAU</text>
-                <text x="60" y="68" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="currentColor">ESTD. 2017</text>
-                <line x1="40" y1="73" x2="80" y2="73" stroke="currentColor" strokeWidth="1" />
-                <text x="60" y="81" textAnchor="middle" fontSize="5.4" fontWeight="700" fill="currentColor">VERIFIED</text>
-              </svg>
+              {student.idCardSealUrl ? (
+                <img
+                  className="student-id-seal student-id-seal-img"
+                  src={student.idCardSealUrl}
+                  alt=""
+                />
+              ) : (
+                <svg className="student-id-seal" viewBox="0 0 120 120" width="64" height="64">
+                  <defs>
+                    <path id="sau-seal-top" d="M 18,60 A 42,42 0 1,1 102,60" />
+                    <path id="sau-seal-bottom" d="M 102,60 A 42,42 0 1,1 18,60" />
+                  </defs>
+                  <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="3" />
+                  <circle cx="60" cy="60" r="50" fill="none" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" />
+                  <circle cx="60" cy="60" r="33" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  <text fontSize="7.4" fontWeight="700" fill="currentColor" letterSpacing="1.1">
+                    <textPath href="#sau-seal-top" startOffset="50%" textAnchor="middle">
+                      SAVEETHA AMARAVATI UNIV.
+                    </textPath>
+                  </text>
+                  <text fontSize="6.8" fontWeight="700" fill="currentColor" letterSpacing="1.1">
+                    <textPath href="#sau-seal-bottom" startOffset="50%" textAnchor="middle">
+                      VIJAYAWADA • AP
+                    </textPath>
+                  </text>
+                  <text x="60" y="57" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="currentColor">SAU</text>
+                  <text x="60" y="68" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="currentColor">ESTD. 2017</text>
+                  <line x1="40" y1="73" x2="80" y2="73" stroke="currentColor" strokeWidth="1" />
+                  <text x="60" y="81" textAnchor="middle" fontSize="5.4" fontWeight="700" fill="currentColor">VERIFIED</text>
+                </svg>
+              )}
               <svg className="student-id-sign-svg" viewBox="0 0 180 54" width="120" height="36">
                 <path
                   d="M12 38 C22 14, 34 10, 32 30 C30 44, 42 36, 49 22 C54 12, 60 12, 58 28 C57 38, 65 38, 74 26 C79 19, 86 20, 84 30 C83 36, 92 34, 102 24 C109 17, 118 22, 116 30 C115 36, 128 31, 144 24 C153 20, 162 20, 168 18"

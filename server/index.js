@@ -12,6 +12,7 @@ import Admin from "./models/Admin.js";
 import AdminSession from "./models/AdminSession.js";
 import Inquiry from "./models/Inquiry.js";
 import LoginAttempt from "./models/LoginAttempt.js";
+import PortalSettings from "./models/PortalSettings.js";
 import Student from "./models/Student.js";
 import StudentSession from "./models/StudentSession.js";
 import {
@@ -657,7 +658,32 @@ app.get("/api/auth/session", async (request, response, next) => {
   return response.json({ authenticated: false, role: null });
 });
 
-app.get("/api/students/me", requireStudentSession, (request, response) => {
+async function getIdCardSealUrl() {
+  const settings = await PortalSettings.findById("default", { idCardSealContentType: 1, updatedAt: 1 }).lean();
+  if (!settings?.idCardSealContentType) return "";
+  const version = settings.updatedAt ? new Date(settings.updatedAt).getTime() : Date.now();
+  return `/api/settings/id-card-seal?v=${version}`;
+}
+
+app.get("/api/settings/id-card-seal", async (_request, response, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return response.status(503).json({ message: "Seal service is temporarily unavailable." });
+  }
+  try {
+    const settings = await PortalSettings.findById("default").select("+idCardSealData");
+    if (!settings?.idCardSealData || !settings.idCardSealContentType) {
+      return response.status(404).end();
+    }
+    response.setHeader("Cache-Control", "no-store");
+    response.setHeader("Content-Type", settings.idCardSealContentType);
+    response.setHeader("Content-Length", settings.idCardSealData.length);
+    return response.send(settings.idCardSealData);
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/students/me", requireStudentSession, async (request, response, next) => {
   const student = request.student;
   response.setHeader("Cache-Control", "no-store");
   if (student.passwordResetRequired) {
@@ -669,6 +695,12 @@ app.get("/api/students/me", requireStudentSession, (request, response) => {
       },
       session: serializeSessionMeta(request.studentSession),
     });
+  }
+  let idCardSealUrl = "";
+  try {
+    idCardSealUrl = await getIdCardSealUrl();
+  } catch (error) {
+    return next(error);
   }
   return response.json({
     student: {
@@ -694,6 +726,7 @@ app.get("/api/students/me", requireStudentSession, (request, response) => {
       gender: student.gender,
       category: student.category,
       photoUrl: student.photoContentType ? "/api/students/me/photo" : student.photoUrl,
+      idCardSealUrl,
       passwordResetRequired: false,
     },
     session: serializeSessionMeta(request.studentSession),
@@ -856,6 +889,75 @@ app.post(
   } catch (error) {
     return next(error);
   }
+  },
+);
+
+app.get("/api/admin/settings", requireAdminSession, async (_request, response, next) => {
+  try {
+    const idCardSealUrl = await getIdCardSealUrl();
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      hasCustomSeal: Boolean(idCardSealUrl),
+      idCardSealUrl,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post(
+  "/api/admin/settings/id-card-seal",
+  requireAllowedOrigin,
+  requireAdminSession,
+  studentPhotoUpload.single("seal"),
+  async (request, response, next) => {
+    try {
+      if (!request.file || !isValidStudentPhoto(request.file)) {
+        return response.status(400).json({ message: "Upload a valid JPG, PNG, or WebP seal image (max 2 MB)." });
+      }
+      const settings = await PortalSettings.findByIdAndUpdate(
+        "default",
+        {
+          $set: {
+            idCardSealData: request.file.buffer,
+            idCardSealContentType: request.file.mimetype,
+          },
+        },
+        { upsert: true, new: true, runValidators: true },
+      );
+      const version = settings.updatedAt ? new Date(settings.updatedAt).getTime() : Date.now();
+      response.setHeader("Cache-Control", "no-store");
+      return response.json({
+        message: "ID card seal uploaded successfully.",
+        hasCustomSeal: true,
+        idCardSealUrl: `/api/settings/id-card-seal?v=${version}`,
+      });
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
+
+app.delete(
+  "/api/admin/settings/id-card-seal",
+  requireAllowedOrigin,
+  requireAdminSession,
+  async (_request, response, next) => {
+    try {
+      await PortalSettings.findByIdAndUpdate(
+        "default",
+        { $unset: { idCardSealData: 1 }, $set: { idCardSealContentType: "" } },
+        { upsert: false },
+      );
+      response.setHeader("Cache-Control", "no-store");
+      return response.json({
+        message: "Custom seal removed. Default seal will be shown on ID cards.",
+        hasCustomSeal: false,
+        idCardSealUrl: "",
+      });
+    } catch (error) {
+      return next(error);
+    }
   },
 );
 

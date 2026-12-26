@@ -266,12 +266,18 @@
 
 .student-id-seal {
   position: absolute;
-  left: 5%;
-  bottom: -1.2cqw;
-  width: 11cqw;
-  height: 11cqw;
+  left: 50%;
+  bottom: -0.9cqw;
+  width: 11.4cqw;
+  height: 11.4cqw;
   color: rgba(24, 58, 138, 0.78);
-  transform: rotate(-10deg);
+  transform: translateX(-50%) rotate(-8deg);
+}
+
+.student-id-seal-img {
+  object-fit: contain;
+  opacity: 0.9;
+  transform: translateX(-50%);
 }
 
 .student-id-sign-svg {
@@ -279,7 +285,6 @@
   z-index: 1;
   width: 19cqw;
   height: 5.8cqw;
-  margin-left: 7cqw;
   margin-bottom: 0.2cqw;
   color: #162a5b;
 }

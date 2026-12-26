@@ -1060,6 +1060,89 @@
   font-size: 11px;
 }
 
+.admin-seal-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+}
+
+.admin-seal-preview-box {
+  display: grid;
+  gap: 10px;
+}
+
+.admin-seal-preview-label {
+  color: #5b6b84;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.admin-seal-stage {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  min-height: 190px;
+  padding: 20px;
+  border: 1px dashed #c7d3e6;
+  border-radius: 12px;
+  background: repeating-conic-gradient(#f8fafc 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+}
+
+.admin-seal-preview-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+}
+
+.admin-seal-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  color: #4f607a;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.admin-seal-sign-line {
+  width: 75%;
+  margin-top: 4px;
+  border-top: 2px solid #252525;
+}
+
+.admin-seal-stage small {
+  color: #263248;
+  font-family: Georgia, serif;
+  font-size: 11px;
+}
+
+.admin-seal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-seal-form input[type="file"] {
+  padding: 10px;
+  border: 1px dashed #c8d3e4;
+  border-radius: 8px;
+  background: #f9fbfe;
+}
+
+.admin-secondary-button.admin-delete-button {
+  border-color: #ecc8cb;
+  color: #982831;
+}
+
+@media (max-width: 760px) {
+  .admin-seal-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Modal */
 .admin-modal-backdrop {
   position: fixed;
