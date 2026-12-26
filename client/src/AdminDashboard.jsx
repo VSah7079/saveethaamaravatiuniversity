@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, LogOut, Plus, Search, Trash2, UserRound, X } from "lucide-react";
+import { Copy, Eye, EyeOff, KeyRound, LogOut, Plus, Search, Trash2, UserRound, X } from "lucide-react";
 import "./AdminDashboard.css";
 
 const defaultDocumentAccess = {
@@ -122,6 +122,10 @@ function AdminDashboard() {
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [busyStudentId, setBusyStudentId] = useState("");
+  const [passwordModalStudent, setPasswordModalStudent] = useState(null);
+  const [newPasswordInput, setNewPasswordInput] = useState("");
+  const [newPasswordVisible, setNewPasswordVisible] = useState(false);
+  const [passwordModalError, setPasswordModalError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reloadCount, setReloadCount] = useState(0);
@@ -685,29 +689,50 @@ function AdminDashboard() {
     }
   }
 
-  async function resetStudentPassword(student) {
-    if (!window.confirm(`Generate a new temporary password for ${student.fullName}? Their current sessions will be signed out.`)) {
+  function openResetPasswordModal(student) {
+    setPasswordModalStudent(student);
+    setNewPasswordInput("");
+    setNewPasswordVisible(false);
+    setPasswordModalError("");
+  }
+
+  function closeResetPasswordModal() {
+    setPasswordModalStudent(null);
+    setNewPasswordInput("");
+    setNewPasswordVisible(false);
+    setPasswordModalError("");
+  }
+
+  async function submitResetPassword(event) {
+    event.preventDefault();
+    if (!passwordModalStudent) return;
+    const trimmed = newPasswordInput.trim();
+    if (trimmed.length < 4 || trimmed.length > 128) {
+      setPasswordModalError("Enter a new password of at least 4 digits/characters.");
       return;
     }
-    setBusyStudentId(student.id);
+
+    setBusyStudentId(passwordModalStudent.id);
+    setPasswordModalError("");
     setError("");
     setNotice("");
     try {
-      const response = await fetch(`/api/admin/students/${student.id}/reset-password`, {
+      const response = await fetch(`/api/admin/students/${passwordModalStudent.id}/reset-password`, {
         method: "POST",
-        headers: { Accept: "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ newPassword: trimmed }),
       });
       const result = await responseJson(response);
       if (response.status === 401) {
         redirectToLogin();
         return;
       }
-      if (!response.ok) throw new Error(result.message || "Temporary password could not be created.");
-      setCredentials((current) => [...current, ...result.credentials]);
-      setNotice(result.message);
+      if (!response.ok) throw new Error(result.message || "Password could not be updated.");
+      setNotice(result.message || "Student password updated.");
+      closeResetPasswordModal();
       setReloadCount((count) => count + 1);
     } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : "Temporary password could not be created.");
+      setPasswordModalError(requestError instanceof Error ? requestError.message : "Password could not be updated.");
     } finally {
       setBusyStudentId("");
     }
@@ -1367,7 +1392,7 @@ function AdminDashboard() {
                           <button type="button" onClick={() => startEdit(student)}>Edit</button>
                           <button
                             type="button"
-                            onClick={() => resetStudentPassword(student)}
+                            onClick={() => openResetPasswordModal(student)}
                             disabled={busyStudentId === student.id}
                           >
                             Reset password
@@ -1411,6 +1436,91 @@ function AdminDashboard() {
           </div>
         </section>
       </div>
+
+      {passwordModalStudent && (
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && busyStudentId !== passwordModalStudent.id) {
+              closeResetPasswordModal();
+            }
+          }}
+        >
+          <section
+            className="admin-password-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-reset-password-title"
+          >
+            <header>
+              <div>
+                <span className="admin-section-kicker">RESET PASSWORD</span>
+                <h2 id="admin-reset-password-title">{passwordModalStudent.fullName}</h2>
+                <p>{passwordModalStudent.enrollmentNo} · {passwordModalStudent.email}</p>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                aria-label="Close reset password dialog"
+                onClick={closeResetPasswordModal}
+                disabled={busyStudentId === passwordModalStudent.id}
+              >
+                <X size={16} />
+              </button>
+            </header>
+
+            <form onSubmit={submitResetPassword}>
+              <label className="admin-field">
+                <span>New password (minimum 4 digits / characters) *</span>
+                <div className="admin-password-input-wrap">
+                  <input
+                    type={newPasswordVisible ? "text" : "password"}
+                    value={newPasswordInput}
+                    onChange={(event) => setNewPasswordInput(event.target.value)}
+                    minLength={4}
+                    maxLength={128}
+                    placeholder="e.g. 2004 or 1234"
+                    autoFocus
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="admin-password-toggle"
+                    aria-label={newPasswordVisible ? "Hide password" : "Show password"}
+                    onClick={() => setNewPasswordVisible((visible) => !visible)}
+                  >
+                    {newPasswordVisible ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </label>
+
+              {passwordModalError && (
+                <p className="admin-message admin-message-error" role="alert">{passwordModalError}</p>
+              )}
+
+              <div className="admin-modal-actions">
+                <button
+                  type="button"
+                  className="admin-secondary-button"
+                  onClick={closeResetPasswordModal}
+                  disabled={busyStudentId === passwordModalStudent.id}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="admin-primary-button"
+                  disabled={busyStudentId === passwordModalStudent.id}
+                >
+                  <KeyRound size={15} />
+                  {busyStudentId === passwordModalStudent.id ? "Saving..." : "Set password"}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
     </main>
   );
 }

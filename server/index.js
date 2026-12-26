@@ -1089,24 +1089,26 @@ app.post(
     if (!mongoose.isValidObjectId(request.params.id)) {
       return response.status(400).json({ message: "Invalid student record ID." });
     }
+    const newPassword = typeof request.body?.newPassword === "string"
+      ? request.body.newPassword.trim()
+      : "";
+    if (newPassword.length < 4 || newPassword.length > 128) {
+      return response.status(400).json({
+        message: "Enter a new password of at least 4 digits/characters (max 128).",
+      });
+    }
     try {
       const student = await Student.findById(request.params.id);
       if (!student) return response.status(404).json({ message: "Student record was not found." });
 
-      const temporaryPassword = generateTemporaryPassword(student.dateOfBirth);
-      student.passwordHash = await hashPassword(temporaryPassword);
-      student.passwordResetRequired = true;
+      student.passwordHash = await hashPassword(newPassword);
+      student.passwordResetRequired = false;
       await student.save();
       await StudentSession.deleteMany({ studentId: student._id });
 
       response.setHeader("Cache-Control", "no-store");
       return response.json({
-        message: "Temporary password created; the student must change it at next sign-in.",
-        credentials: [{
-          email: student.email,
-          enrollmentNo: student.enrollmentNo,
-          temporaryPassword,
-        }],
+        message: `Password updated for ${student.fullName}. Previous sessions have been signed out.`,
       });
     } catch (error) {
       return next(error);

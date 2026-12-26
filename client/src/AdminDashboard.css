@@ -502,6 +502,102 @@
   font: 13px Inter, "DM Sans", sans-serif;
 }
 
+.admin-modal-backdrop {
+  position: fixed;
+  z-index: 50;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(10, 20, 42, 0.56);
+  backdrop-filter: blur(3px);
+}
+
+.admin-password-modal {
+  width: min(440px, 100%);
+  padding: 20px 22px 22px;
+  border: 1px solid #dce3ed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 24px 64px rgba(10, 20, 42, 0.28);
+}
+
+.admin-password-modal > header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.admin-password-modal h2 {
+  margin: 0;
+  color: #17243b;
+  font-size: 18px;
+}
+
+.admin-password-modal > header p {
+  margin: 4px 0 0;
+  color: #6b7a93;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.admin-modal-close {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #dce3ed;
+  border-radius: 8px;
+  background: #fff;
+  color: #34445e;
+}
+
+.admin-password-modal form {
+  display: grid;
+  gap: 14px;
+}
+
+.admin-password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.admin-password-input-wrap input {
+  padding-right: 38px;
+}
+
+.admin-password-toggle {
+  position: absolute;
+  right: 6px;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #65748c;
+}
+
+.admin-password-toggle:hover {
+  background: #eef2f8;
+  color: #172b57;
+}
+
+.admin-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.admin-modal-actions .admin-primary-button {
+  margin-top: 0;
+}
+
 @media (max-width: 850px) {
   .admin-fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-exam-row { grid-template-columns: repeat(2, minmax(0, 1fr)) 32px; }
