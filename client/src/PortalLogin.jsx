@@ -52,7 +52,7 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
     async function redirectIfAuthenticated(fromBackForward = false) {
       try {
         const response = await fetch(
-          isStudent ? "/api/students/me?check=1" : "/api/admin/me?check=1",
+          isStudent ? "/api/auth/session" : "/api/auth/session?scope=admin",
           {
             headers: { Accept: "application/json" },
             cache: "no-store",
@@ -60,6 +60,7 @@ function PortalLogin({ title, description, portalName, icon: Icon = GraduationCa
         );
         if (cancelled || !response.ok) return;
         const result = await response.json().catch(() => ({}));
+        if (!result.authenticated) return;
         if (isStudent && result.student?.passwordResetRequired) {
           const returnTo = getStudentDestination();
           window.location.replace(`/student/change-password?returnTo=${encodeURIComponent(returnTo)}`);

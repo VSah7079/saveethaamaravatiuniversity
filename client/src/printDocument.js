@@ -21,25 +21,37 @@ function collectStylesHtml() {
     .join("\n");
 }
 
-function waitForAssets(doc) {
+async function waitForAssets(doc) {
   const imagePromises = Array.from(doc.images).map((img) => {
     if (img.complete && img.naturalWidth > 0) return Promise.resolve();
     return new Promise((resolve) => {
       const done = () => resolve();
       img.addEventListener("load", done, { once: true });
       img.addEventListener("error", done, { once: true });
-      window.setTimeout(done, 4000);
+      window.setTimeout(done, 5000);
     });
   });
 
-  const fontPromise = doc.fonts?.ready
-    ? Promise.race([
-        doc.fonts.ready.catch(() => undefined),
-        new Promise((resolve) => window.setTimeout(resolve, 4000)),
-      ])
-    : Promise.resolve();
+  const fontPromises = [];
+  if (doc.fonts?.load) {
+    fontPromises.push(
+      doc.fonts.load('400 38px "UnifrakturMaguntia"').catch(() => undefined),
+      doc.fonts.load('700 36px "Playfair Display"').catch(() => undefined),
+      doc.fonts.load('700 14px "Inter"').catch(() => undefined),
+    );
+  }
+  if (doc.fonts?.ready) {
+    fontPromises.push(
+      doc.fonts.ready.catch(() => undefined),
+    );
+  }
+  const fontWait = Promise.race([
+    Promise.all(fontPromises),
+    new Promise((resolve) => window.setTimeout(resolve, 5000)),
+  ]);
 
-  return Promise.all([...imagePromises, fontPromise]);
+  await Promise.all([...imagePromises, fontWait]);
+  await new Promise((resolve) => window.setTimeout(resolve, 120));
 }
 
 /**

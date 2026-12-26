@@ -17,8 +17,10 @@ const emptyStudent = {
   stream: "",
   rollNo: "",
   academicSession: "",
+  year: "",
   semester: "",
   examSchedule: [],
+  admitCards: [],
   results: [],
   documentAccess: { ...defaultDocumentAccess },
   address: "",
@@ -49,6 +51,16 @@ function computeSemesterTotals(subjects = []) {
   return { theoryMax, theoryObtained, practicalMax, practicalObtained, total };
 }
 
+const yearOptions = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
+
+function getYearSelectOptions(currentValue) {
+  const value = String(currentValue ?? "").trim();
+  if (value && !yearOptions.includes(value)) {
+    return [value, ...yearOptions];
+  }
+  return yearOptions;
+}
+
 const semesterOptions = Array.from({ length: 10 }, (_, index) => String(index + 1));
 
 function getSemesterSelectOptions(currentValue) {
@@ -68,6 +80,7 @@ const profileFields = [
   ["stream", "Stream", true],
   ["rollNo", "Roll number", false],
   ["academicSession", "Academic session", false],
+  ["year", "Year", false],
   ["semester", "Semester", false],
   ["email", "Student email", true],
   ["phone", "Phone number", false],
@@ -255,6 +268,91 @@ function AdminDashboard() {
     }));
   }
 
+  function addAdmitCardEntry() {
+    setForm((current) => {
+      const usedYears = new Set(current.admitCards.map((entry) => String(entry.year || "").trim()));
+      const preferredYear = String(current.year || "").trim();
+      const nextYear = preferredYear && !usedYears.has(preferredYear)
+        ? preferredYear
+        : yearOptions.find((option) => !usedYears.has(option)) || preferredYear || "1st Year";
+      return {
+        ...current,
+        admitCards: [
+          ...current.admitCards,
+          {
+            year: nextYear,
+            semester: current.semester || "",
+            academicSession: current.academicSession || "",
+            papers: [{ subjectCode: "", subjectName: "", examDate: "", timing: "" }],
+          },
+        ],
+      };
+    });
+  }
+
+  function updateAdmitCardField(cardIndex, key, value) {
+    setForm((current) => ({
+      ...current,
+      admitCards: current.admitCards.map((entry, idx) =>
+        idx === cardIndex ? { ...entry, [key]: value } : entry,
+      ),
+    }));
+  }
+
+  function removeAdmitCardEntry(cardIndex) {
+    setForm((current) => ({
+      ...current,
+      admitCards: current.admitCards.filter((_entry, idx) => idx !== cardIndex),
+    }));
+  }
+
+  function addAdmitCardPaper(cardIndex) {
+    setForm((current) => ({
+      ...current,
+      admitCards: current.admitCards.map((entry, idx) =>
+        idx === cardIndex
+          ? {
+              ...entry,
+              papers: [
+                ...entry.papers,
+                { subjectCode: "", subjectName: "", examDate: "", timing: "" },
+              ],
+            }
+          : entry,
+      ),
+    }));
+  }
+
+  function updateAdmitCardPaper(cardIndex, paperIndex, key, value) {
+    setForm((current) => ({
+      ...current,
+      admitCards: current.admitCards.map((entry, idx) =>
+        idx === cardIndex
+          ? {
+              ...entry,
+              papers: entry.papers.map((paper, pIdx) =>
+                pIdx === paperIndex ? { ...paper, [key]: value } : paper,
+              ),
+            }
+          : entry,
+      ),
+    }));
+  }
+
+  function removeAdmitCardPaper(cardIndex, paperIndex) {
+    setForm((current) => ({
+      ...current,
+      admitCards: current.admitCards.map((entry, idx) =>
+        idx === cardIndex
+          ? {
+              ...entry,
+              papers: entry.papers.filter((_paper, pIdx) => pIdx !== paperIndex),
+            }
+          : entry,
+      ),
+    }));
+  }
+
   function addResultSemester() {
     setForm((current) => {
       const used = new Set(current.results.map((entry) => String(entry.semester || "").trim()));
@@ -267,6 +365,7 @@ function AdminDashboard() {
         results: [
           ...current.results,
           {
+            year: current.year || "",
             semester: nextSem,
             academicSession: current.academicSession || "",
             subjects: [
@@ -356,14 +455,17 @@ function AdminDashboard() {
   }
 
   function copySubjectsFromExamSchedule(semIndex) {
-    if (!form.examSchedule.length) return;
+    const sourcePapers = form.admitCards[0]?.papers?.length
+      ? form.admitCards[0].papers
+      : form.examSchedule;
+    if (!sourcePapers.length) return;
     setForm((current) => ({
       ...current,
       results: current.results.map((entry, idx) =>
         idx === semIndex
           ? {
               ...entry,
-              subjects: current.examSchedule.map((paper) => ({
+              subjects: sourcePapers.map((paper) => ({
                 subjectCode: paper.subjectCode || "",
                 subjectName: paper.subjectName || "",
                 theoryMax: 70,
@@ -400,8 +502,24 @@ function AdminDashboard() {
       ),
     };
     studentForm.examSchedule = Array.isArray(student.examSchedule) ? student.examSchedule : [];
+    studentForm.admitCards = Array.isArray(student.admitCards) && student.admitCards.length > 0
+      ? student.admitCards.map((entry) => ({
+          year: entry.year || "",
+          semester: entry.semester || "",
+          academicSession: entry.academicSession || "",
+          papers: Array.isArray(entry.papers) ? entry.papers : [],
+        }))
+      : studentForm.examSchedule.length > 0
+        ? [{
+            year: student.year || "",
+            semester: student.semester || "",
+            academicSession: student.academicSession || "",
+            papers: studentForm.examSchedule,
+          }]
+        : [];
     studentForm.results = Array.isArray(student.results)
       ? student.results.map((entry) => ({
+          year: entry.year || "",
           semester: entry.semester || "",
           academicSession: entry.academicSession || "",
           subjects: Array.isArray(entry.subjects)
@@ -439,6 +557,7 @@ function AdminDashboard() {
     try {
       const payload = new FormData();
       const normalizedResults = form.results.map((entry) => ({
+        year: entry.year || "",
         semester: entry.semester,
         academicSession: entry.academicSession,
         subjects: entry.subjects.map((subject) => ({
@@ -450,8 +569,13 @@ function AdminDashboard() {
           practicalObtained: subject.practicalObtained === "" ? null : Number(subject.practicalObtained),
         })),
       }));
+      const syncedExamSchedule = form.admitCards.length > 0
+        ? (form.admitCards[0].papers || [])
+        : form.examSchedule;
       Object.entries(form).forEach(([key, value]) => {
         if (key === "examSchedule") {
+          payload.append(key, JSON.stringify(syncedExamSchedule));
+        } else if (key === "admitCards") {
           payload.append(key, JSON.stringify(value));
         } else if (key === "results") {
           payload.append(key, JSON.stringify(normalizedResults));
@@ -726,7 +850,19 @@ function AdminDashboard() {
               {profileFields.map(([key, label, required]) => (
                 <label className={`admin-field ${key === "address" ? "admin-field-wide" : ""}`} key={key}>
                   <span>{label}{required && <b> *</b>}</span>
-                  {key === "semester" ? (
+                  {key === "year" ? (
+                    <select
+                      name={key}
+                      value={form[key]}
+                      onChange={updateField}
+                      required={required}
+                    >
+                      <option value="">Select year</option>
+                      {getYearSelectOptions(form[key]).map((option) => (
+                        <option key={option} value={option}>{option}</option>
+                      ))}
+                    </select>
+                  ) : key === "semester" ? (
                     <select
                       name={key}
                       value={form[key]}
@@ -810,66 +946,131 @@ function AdminDashboard() {
             <div className="admin-exam-schedule">
               <div className="admin-exam-heading">
                 <div>
-                  <strong>Admit card exam schedule</strong>
-                  <span>Add only dates and papers confirmed by the examination office.</span>
+                  <strong>Admit cards (Year / Semester wise exam schedule)</strong>
+                  <span>Add year/semester-wise admit cards so students can download each admit card separately.</span>
                 </div>
-                <button type="button" className="admin-secondary-button" onClick={addExamPaper}>
-                  <Plus size={14} /> Add paper
+                <button type="button" className="admin-secondary-button" onClick={addAdmitCardEntry}>
+                  <Plus size={14} /> Add year / semester admit card
                 </button>
               </div>
-              {form.examSchedule.length === 0 ? (
-                <p className="admin-exam-empty">No exam papers added. The student's admit card will show that no schedule is available.</p>
+              {form.admitCards.length === 0 ? (
+                <p className="admin-exam-empty">No admit cards added yet. Click &ldquo;Add year / semester admit card&rdquo; to publish exam papers.</p>
               ) : (
-                <div className="admin-exam-list">
-                  {form.examSchedule.map((paper, index) => (
-                    <div className="admin-exam-row" key={`exam-${index}`}>
-                      <label className="admin-field">
-                        <span>Subject code</span>
-                        <input
-                          type="text"
-                          value={paper.subjectCode}
-                          maxLength={32}
-                          onChange={(event) => updateExamField(index, "subjectCode", event.target.value)}
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Subject name *</span>
-                        <input
-                          type="text"
-                          value={paper.subjectName}
-                          maxLength={120}
-                          required
-                          onChange={(event) => updateExamField(index, "subjectName", event.target.value)}
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Exam date *</span>
-                        <input
-                          type="date"
-                          value={paper.examDate}
-                          required
-                          onChange={(event) => updateExamField(index, "examDate", event.target.value)}
-                        />
-                      </label>
-                      <label className="admin-field">
-                        <span>Timing *</span>
-                        <input
-                          type="text"
-                          value={paper.timing}
-                          maxLength={60}
-                          placeholder="10:00 AM — 12:00 PM"
-                          required
-                          onChange={(event) => updateExamField(index, "timing", event.target.value)}
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        className="admin-exam-remove"
-                        aria-label={`Remove paper ${index + 1}`}
-                        onClick={() => removeExamPaper(index)}
-                      >
-                        <X size={15} />
-                      </button>
+                <div className="admin-result-semesters">
+                  {form.admitCards.map((entry, cardIndex) => (
+                    <div className="admin-result-semester-card" key={`admit-card-${cardIndex}`}>
+                      <div className="admin-admit-card-header">
+                        <label className="admin-field">
+                          <span>Year</span>
+                          <select
+                            value={entry.year}
+                            onChange={(event) => updateAdmitCardField(cardIndex, "year", event.target.value)}
+                          >
+                            <option value="">Select year</option>
+                            {getYearSelectOptions(entry.year).map((option) => (
+                              <option key={option} value={option}>{option}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="admin-field">
+                          <span>Semester</span>
+                          <select
+                            value={entry.semester}
+                            onChange={(event) => updateAdmitCardField(cardIndex, "semester", event.target.value)}
+                          >
+                            <option value="">Select semester</option>
+                            {getSemesterSelectOptions(entry.semester).map((option) => (
+                              <option key={option} value={option}>
+                                {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="admin-field">
+                          <span>Academic session</span>
+                          <input
+                            type="text"
+                            value={entry.academicSession}
+                            maxLength={40}
+                            placeholder="e.g. 2018-2021"
+                            onChange={(event) => updateAdmitCardField(cardIndex, "academicSession", event.target.value)}
+                          />
+                        </label>
+                        <div className="admin-result-semester-actions">
+                          <button
+                            type="button"
+                            className="admin-secondary-button"
+                            onClick={() => addAdmitCardPaper(cardIndex)}
+                          >
+                            <Plus size={13} /> Add paper
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-exam-remove"
+                            aria-label={`Remove admit card ${cardIndex + 1}`}
+                            onClick={() => removeAdmitCardEntry(cardIndex)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                      {entry.papers.length === 0 ? (
+                        <p className="admin-exam-empty">No exam papers in this admit card yet.</p>
+                      ) : (
+                        <div className="admin-exam-list">
+                          {entry.papers.map((paper, paperIndex) => (
+                            <div className="admin-exam-row" key={`admit-${cardIndex}-paper-${paperIndex}`}>
+                              <label className="admin-field">
+                                <span>Subject code</span>
+                                <input
+                                  type="text"
+                                  value={paper.subjectCode}
+                                  maxLength={32}
+                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectCode", event.target.value)}
+                                />
+                              </label>
+                              <label className="admin-field">
+                                <span>Subject name *</span>
+                                <input
+                                  type="text"
+                                  value={paper.subjectName}
+                                  maxLength={120}
+                                  required
+                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectName", event.target.value)}
+                                />
+                              </label>
+                              <label className="admin-field">
+                                <span>Exam date *</span>
+                                <input
+                                  type="date"
+                                  value={paper.examDate}
+                                  required
+                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "examDate", event.target.value)}
+                                />
+                              </label>
+                              <label className="admin-field">
+                                <span>Timing *</span>
+                                <input
+                                  type="text"
+                                  value={paper.timing}
+                                  maxLength={60}
+                                  placeholder="10:00 AM — 12:00 PM"
+                                  required
+                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "timing", event.target.value)}
+                                />
+                              </label>
+                              <button
+                                type="button"
+                                className="admin-exam-remove"
+                                aria-label={`Remove paper ${paperIndex + 1}`}
+                                onClick={() => removeAdmitCardPaper(cardIndex, paperIndex)}
+                              >
+                                <X size={15} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -893,7 +1094,19 @@ function AdminDashboard() {
                     const totals = computeSemesterTotals(entry.subjects);
                     return (
                       <div className="admin-result-semester-card" key={`result-sem-${semIndex}`}>
-                        <div className="admin-result-semester-header">
+                        <div className="admin-result-semester-header admin-result-with-year">
+                          <label className="admin-field">
+                            <span>Year</span>
+                            <select
+                              value={entry.year || ""}
+                              onChange={(event) => updateResultSemester(semIndex, "year", event.target.value)}
+                            >
+                              <option value="">Select year</option>
+                              {getYearSelectOptions(entry.year).map((option) => (
+                                <option key={option} value={option}>{option}</option>
+                              ))}
+                            </select>
+                          </label>
                           <label className="admin-field">
                             <span>Semester *</span>
                             <select
@@ -920,7 +1133,7 @@ function AdminDashboard() {
                             />
                           </label>
                           <div className="admin-result-semester-actions">
-                            {form.examSchedule.length > 0 && (
+                            {(form.admitCards[0]?.papers?.length > 0 || form.examSchedule.length > 0) && (
                               <button
                                 type="button"
                                 className="admin-secondary-button"
@@ -1054,7 +1267,7 @@ function AdminDashboard() {
               )}
             </div>
             <p className="admin-form-help">
-              A unique temporary password is generated for each new student and must be changed at first sign-in. Passwords are never stored in plain text.
+              Initial password defaults to the student&apos;s birth year (YYYY) when Date of birth is provided; otherwise a random temporary password is generated. After sign-in, students can set a password of at least 4 characters.
             </p>
             <button className="admin-primary-button" type="submit" disabled={saving}>
               <Plus size={16} /> {saving ? "Saving..." : editingId ? "Save changes" : "Add student"}
@@ -1071,7 +1284,7 @@ function AdminDashboard() {
           </div>
           <p>
             Required columns: <code>enrollmentNo, fullName, email, course, stream</code>. Optional columns:
-            {" "}fatherName, motherName, rollNo, academicSession, semester, address, location, phone, dateOfBirth, gender, category, photoUrl.
+            {" "}fatherName, motherName, rollNo, academicSession, year, semester, address, location, phone, dateOfBirth, gender, category, photoUrl.
             Exam schedules can be added after importing, from each student's edit form. Up to 100 rows per file; each student receives a unique temporary password.
           </p>
           <form className="admin-import-form" onSubmit={importStudents}>

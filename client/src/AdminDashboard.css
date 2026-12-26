@@ -281,11 +281,17 @@
   background: #fff;
 }
 
-.admin-result-semester-header {
+.admin-result-semester-header,
+.admin-admit-card-header {
   display: grid;
   grid-template-columns: minmax(110px, 0.7fr) minmax(140px, 0.9fr) auto;
   align-items: end;
   gap: 10px;
+}
+
+.admin-admit-card-header,
+.admin-result-with-year {
+  grid-template-columns: minmax(110px, 0.7fr) minmax(120px, 0.8fr) minmax(130px, 0.85fr) auto;
 }
 
 .admin-result-semester-actions {
@@ -500,7 +506,9 @@
   .admin-fields-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .admin-exam-row { grid-template-columns: repeat(2, minmax(0, 1fr)) 32px; }
   .admin-exam-row .admin-field:nth-child(2) { grid-column: span 2; }
-  .admin-result-semester-header { grid-template-columns: 1fr 1fr; }
+  .admin-result-semester-header,
+  .admin-admit-card-header,
+  .admin-result-with-year { grid-template-columns: 1fr 1fr; }
   .admin-result-semester-actions { grid-column: 1 / -1; }
   .admin-marks-row { grid-template-columns: repeat(4, minmax(0, 1fr)) 32px; }
   .admin-marks-row .admin-field:nth-child(1) { grid-column: span 1; }

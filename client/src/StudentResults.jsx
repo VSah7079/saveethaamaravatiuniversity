@@ -52,8 +52,9 @@ function buildSemesterEntries(student) {
       const semText = getStudentValue(entry.semester, String(index + 1));
       const semNumber = extractSemesterNumber(semText);
       return {
-        id: `result-${semText}-${index}`,
+        id: `result-${entry.year || ""}-${semText}-${index}`,
         label: semNumber ? `Semester ${semNumber}` : semText,
+        year: entry.year ? String(entry.year).trim() : "",
         semesterValue: semText,
         session: getStudentValue(entry.academicSession, sessionLabel),
         subjects: Array.isArray(entry.subjects) ? entry.subjects : [],
@@ -178,8 +179,12 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
           page: auto !important;
         }
         .marksheet-university {
-          font-size: 46px !important;
+          font-size: 38px !important;
+          line-height: 1.2 !important;
+          white-space: nowrap !important;
           color: #d60000 !important;
+          font-family: "UnifrakturMaguntia", "Playfair Display", Georgia, serif !important;
+          margin: 0 0 4px !important;
         }
         .marksheet-watermark {
           opacity: 0.24 !important;
@@ -271,7 +276,11 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
             <div className="marksheet-semester-meta">
               <span>YEAR / SEMESTER</span>
               <span className="marksheet-semester-colon">:</span>
-              <strong>{formatSemesterOrdinal(semesterEntry.semesterValue)}</strong>
+              <strong>
+                {semesterEntry.year
+                  ? `${semesterEntry.year.toUpperCase()} / ${formatSemesterOrdinal(semesterEntry.semesterValue)}`
+                  : formatSemesterOrdinal(semesterEntry.semesterValue)}
+              </strong>
             </div>
           </div>
         </section>
@@ -394,7 +403,7 @@ function StudentResults({ student }) {
         {semesters.map((entry) => (
           <article className="student-result-row" key={entry.id}>
             <div className="student-result-meta">
-              <h2>{entry.label}</h2>
+              <h2>{entry.year ? `${entry.year} — ${entry.label}` : entry.label}</h2>
               <p>Session: {entry.session}</p>
             </div>
             <button

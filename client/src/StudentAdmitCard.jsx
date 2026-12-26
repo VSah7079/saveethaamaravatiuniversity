@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, Download } from "lucide-react";
 import { printElementOnly } from "./printDocument.js";
 import "./StudentAdmitCard.css";
 
@@ -19,9 +20,47 @@ function formatExamDate(value) {
   }).format(date);
 }
 
-function StudentAdmitCard({ student }) {
+function buildAdmitCardEntries(student) {
+  const defaultSession = getStudentValue(student.academicSession, "Not provided");
+  const defaultYear = String(student.year || "").trim();
+  const defaultSemester = String(student.semester || "").trim();
+
+  if (Array.isArray(student.admitCards) && student.admitCards.length > 0) {
+    return student.admitCards.map((entry, index) => {
+      const year = String(entry.year || "").trim();
+      const semester = String(entry.semester || "").trim();
+      const labelParts = [];
+      if (year) labelParts.push(year);
+      if (semester) labelParts.push(/^\d+$/.test(semester) ? `Semester ${semester}` : semester);
+      return {
+        id: `admit-${index}`,
+        label: labelParts.join(" — ") || `Admit Card ${index + 1}`,
+        year,
+        semester,
+        academicSession: getStudentValue(entry.academicSession, defaultSession),
+        papers: Array.isArray(entry.papers) ? entry.papers : [],
+      };
+    });
+  }
+
+  return [
+    {
+      id: "admit-default",
+      label: [
+        defaultYear,
+        defaultSemester ? (/^\d+$/.test(defaultSemester) ? `Semester ${defaultSemester}` : defaultSemester) : "",
+      ].filter(Boolean).join(" — ") || "Current Admit Card",
+      year: defaultYear,
+      semester: defaultSemester,
+      academicSession: defaultSession,
+      papers: Array.isArray(student.examSchedule) ? student.examSchedule : [],
+    },
+  ];
+}
+
+function AdmitCardSheet({ student, entry, onBack }) {
   const pageRef = useRef(null);
-  const papers = Array.isArray(student.examSchedule) ? student.examSchedule : [];
+  const papers = Array.isArray(entry.papers) ? entry.papers : [];
   const details = [
     ["ENROLLMENT NO", student.enrollmentNo],
     ["ROLL NO", student.rollNo],
@@ -34,8 +73,9 @@ function StudentAdmitCard({ student }) {
 
   const handlePrint = useCallback(() => {
     const safeEnrollment = getStudentValue(student.enrollmentNo, "student").replace(/[^A-Za-z0-9_-]/g, "_");
+    const safeLabel = getStudentValue(entry.label, "admit").replace(/[^A-Za-z0-9_-]/g, "_");
     printElementOnly(pageRef.current, {
-      title: `Admit_Card_${safeEnrollment}`,
+      title: `Admit_Card_${safeEnrollment}_${safeLabel}`,
       pageSize: "A4 portrait",
       pageMargin: "0",
       extraCss: `
@@ -57,7 +97,7 @@ function StudentAdmitCard({ student }) {
         }
       `,
     });
-  }, [student.enrollmentNo]);
+  }, [entry.label, student.enrollmentNo]);
 
   useEffect(() => {
     return () => {
@@ -65,23 +105,39 @@ function StudentAdmitCard({ student }) {
     };
   }, []);
 
+  const sessionMeta = [`Session: ${getStudentValue(entry.academicSession)}`];
+  if (entry.year) sessionMeta.push(entry.year);
+  if (entry.semester) sessionMeta.push(`semester ${entry.semester}`);
+
   return (
     <div className="student-admit-view">
       <div className="student-admit-toolbar">
-        <button
-          type="button"
-          className="student-admit-btn student-admit-btn-print"
-          onClick={handlePrint}
-        >
-          Print Card
-        </button>
-        <button
-          type="button"
-          className="student-admit-btn student-admit-btn-pdf"
-          onClick={handlePrint}
-        >
-          Download PDF
-        </button>
+        {onBack && (
+          <button
+            type="button"
+            className="student-admit-btn student-admit-btn-back"
+            onClick={onBack}
+          >
+            <ArrowLeft size={14} />
+            Back
+          </button>
+        )}
+        <div className="student-admit-toolbar-actions">
+          <button
+            type="button"
+            className="student-admit-btn student-admit-btn-print"
+            onClick={handlePrint}
+          >
+            Print Card
+          </button>
+          <button
+            type="button"
+            className="student-admit-btn student-admit-btn-pdf"
+            onClick={handlePrint}
+          >
+            Download PDF
+          </button>
+        </div>
       </div>
 
       <article
@@ -92,10 +148,7 @@ function StudentAdmitCard({ student }) {
         <header className="student-admit-header">
           <h1>SAVEETHA AMARAVATI UNIVERSITY</h1>
           <h2>ADMIT CARD</h2>
-          <p>
-            Session: {getStudentValue(student.academicSession)}
-            {" | "}semester {getStudentValue(student.semester)}
-          </p>
+          <p>{sessionMeta.join(" | ")}</p>
         </header>
 
         <section className="student-admit-details" aria-label="Candidate details">
@@ -155,6 +208,52 @@ function StudentAdmitCard({ student }) {
         </footer>
       </article>
     </div>
+  );
+}
+
+function StudentAdmitCard({ student }) {
+  const entries = useMemo(() => buildAdmitCardEntries(student), [student]);
+  const [selectedId, setSelectedId] = useState(null);
+
+  if (entries.length === 1) {
+    return <AdmitCardSheet student={student} entry={entries[0]} />;
+  }
+
+  const selectedEntry = entries.find((item) => item.id === selectedId) || null;
+  if (selectedEntry) {
+    return (
+      <AdmitCardSheet
+        student={student}
+        entry={selectedEntry}
+        onBack={() => setSelectedId(null)}
+      />
+    );
+  }
+
+  return (
+    <section className="student-admit-list-card" aria-labelledby="student-admit-list-title">
+      <header className="student-admit-list-header">
+        <h1 id="student-admit-list-title">Admit Cards</h1>
+      </header>
+      <div className="student-admit-list">
+        {entries.map((entry) => (
+          <article className="student-admit-list-row" key={entry.id}>
+            <div>
+              <h2>{entry.label}</h2>
+              <p>Session: {entry.academicSession}</p>
+            </div>
+            <button
+              type="button"
+              className="student-admit-list-btn"
+              onClick={() => setSelectedId(entry.id)}
+            >
+              <Download size={14} strokeWidth={2.5} aria-hidden="true" />
+              Download PDF
+            </button>
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 

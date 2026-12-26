@@ -110,7 +110,7 @@ function StudentPasswordChange() {
       <section className="student-password-card" aria-labelledby="student-password-title">
         <div className="student-password-icon" aria-hidden="true"><GraduationCap size={27} /></div>
         <h1 id="student-password-title">Set a new password</h1>
-        <p>For account security, change your temporary password to continue to the student portal.</p>
+        <p>For account security, you can keep or update your password (minimum 4 characters, e.g. your birth year).</p>
         <form onSubmit={submitChange}>
           <label>
             <span>Current password</span>
@@ -130,7 +130,7 @@ function StudentPasswordChange() {
               autoComplete="new-password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}
-              minLength={12}
+              minLength={4}
               maxLength={128}
               required
             />
@@ -142,7 +142,7 @@ function StudentPasswordChange() {
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(event) => setConfirmPassword(event.target.value)}
-              minLength={12}
+              minLength={4}
               maxLength={128}
               required
             />

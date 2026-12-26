@@ -19,6 +19,7 @@ const studentSchema = new mongoose.Schema(
     stream: { type: String, required: true, trim: true, maxlength: 120 },
     rollNo: { type: String, trim: true, maxlength: 32, default: "" },
     academicSession: { type: String, trim: true, maxlength: 40, default: "" },
+    year: { type: String, trim: true, maxlength: 40, default: "" },
     semester: { type: String, trim: true, maxlength: 40, default: "" },
     examSchedule: {
       type: [{
@@ -29,8 +30,26 @@ const studentSchema = new mongoose.Schema(
       }],
       default: [],
     },
+    admitCards: {
+      type: [{
+        year: { type: String, trim: true, maxlength: 40, default: "" },
+        semester: { type: String, trim: true, maxlength: 40, default: "" },
+        academicSession: { type: String, trim: true, maxlength: 40, default: "" },
+        papers: {
+          type: [{
+            subjectCode: { type: String, trim: true, maxlength: 32, default: "" },
+            subjectName: { type: String, trim: true, required: true, maxlength: 120 },
+            examDate: { type: String, trim: true, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+            timing: { type: String, trim: true, required: true, maxlength: 60 },
+          }],
+          default: [],
+        },
+      }],
+      default: [],
+    },
     results: {
       type: [{
+        year: { type: String, trim: true, maxlength: 40, default: "" },
         semester: { type: String, trim: true, required: true, maxlength: 40 },
         academicSession: { type: String, trim: true, maxlength: 40, default: "" },
         subjects: {

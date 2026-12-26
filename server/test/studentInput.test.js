@@ -143,6 +143,7 @@ test("results and documentAccess settings are normalized and validated", () => {
 
   assert.deepEqual(result.results, [
     {
+      year: "",
       semester: "1",
       academicSession: "2018-2021",
       subjects: [
@@ -158,6 +159,34 @@ test("results and documentAccess settings are normalized and validated", () => {
     },
   ]);
   assert.deepEqual(result.documentAccess, { idCard: true, admitCard: false, results: true });
+  const admitResult = normalizeStudentInput(
+    {
+      year: "2nd Year",
+      admitCards: [
+        {
+          year: "1st Year",
+          semester: "2",
+          academicSession: "2024-2027",
+          papers: [
+            { subjectCode: "BCA201", subjectName: "DBMS", examDate: "2025-05-10", timing: "10:00 AM - 12:00 PM" },
+          ],
+        },
+        { year: "", semester: "", academicSession: "", papers: [] },
+      ],
+    },
+    { partial: true },
+  );
+  assert.equal(admitResult.year, "2nd Year");
+  assert.deepEqual(admitResult.admitCards, [
+    {
+      year: "1st Year",
+      semester: "2",
+      academicSession: "2024-2027",
+      papers: [
+        { subjectCode: "BCA201", subjectName: "DBMS", examDate: "2025-05-10", timing: "10:00 AM - 12:00 PM" },
+      ],
+    },
+  ]);
   assert.throws(
     () => normalizeStudentInput({
       results: [{ semester: "1", subjects: [{ subjectName: "Math", theoryObtained: -5 }] }],

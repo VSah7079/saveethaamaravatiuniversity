@@ -225,7 +225,13 @@ function getDummyPasswordHash() {
   return dummyPasswordHashPromise;
 }
 
-function generateTemporaryPassword() {
+function generateTemporaryPassword(dateOfBirth) {
+  if (dateOfBirth instanceof Date && !Number.isNaN(dateOfBirth.valueOf())) {
+    return String(dateOfBirth.getUTCFullYear());
+  }
+  if (typeof dateOfBirth === "string" && /^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) {
+    return dateOfBirth.slice(0, 4);
+  }
   return `SAU${randomBytes(18).toString("base64url")}`;
 }
 
@@ -405,8 +411,18 @@ function serializeExamSchedule(schedule = []) {
   }));
 }
 
+function serializeAdmitCards(admitCards = []) {
+  return admitCards.map((entry) => ({
+    year: entry.year || "",
+    semester: entry.semester || "",
+    academicSession: entry.academicSession || "",
+    papers: serializeExamSchedule(entry.papers || []),
+  }));
+}
+
 function serializeResults(results = []) {
   return results.map((entry) => ({
+    year: entry.year || "",
     semester: entry.semester,
     academicSession: entry.academicSession || "",
     subjects: (entry.subjects || []).map((subject) => ({
@@ -440,8 +456,10 @@ function serializeStudent(student) {
     stream: student.stream,
     rollNo: student.rollNo,
     academicSession: student.academicSession,
+    year: student.year || "",
     semester: student.semester,
     examSchedule: serializeExamSchedule(student.examSchedule),
+    admitCards: serializeAdmitCards(student.admitCards),
     results: serializeResults(student.results),
     documentAccess: serializeDocumentAccess(student.documentAccess),
     address: student.address,
@@ -467,6 +485,13 @@ function getStudentInputFromRequest(request) {
       input.examSchedule = JSON.parse(input.examSchedule);
     } catch {
       throw new StudentInputError("Enter a valid exam schedule.");
+    }
+  }
+  if (typeof input.admitCards === "string") {
+    try {
+      input.admitCards = JSON.parse(input.admitCards);
+    } catch {
+      throw new StudentInputError("Enter valid admit cards.");
     }
   }
   if (typeof input.results === "string") {
@@ -558,6 +583,80 @@ app.post("/api/auth/student/login", async (request, response, next) => {
   }
 });
 
+app.get("/api/auth/session", async (request, response, next) => {
+  response.setHeader("Cache-Control", "no-store");
+  if (mongoose.connection.readyState !== 1) {
+    return response.json({ authenticated: false, role: null });
+  }
+
+  const scope = request.query?.scope === "admin" ? "admin" : "student";
+  if (scope === "admin") {
+    const adminToken = getSessionToken(request, adminSessionCookieName);
+    if (adminToken) {
+      try {
+        const now = new Date();
+        const session = await AdminSession.findOne({ tokenHash: hashSessionToken(adminToken) });
+        if (session) {
+          const { absoluteExpiresAt, idleExpiresAt } = getEffectiveSessionExpiry(session, now.getTime());
+          if (now.getTime() < absoluteExpiresAt && now.getTime() < idleExpiresAt) {
+            const admin = await Admin.findOne({ _id: session.adminId, status: "active" });
+            if (admin) {
+              return response.json({
+                authenticated: true,
+                role: "admin",
+                admin: { fullName: admin.fullName, email: admin.email },
+                session: serializeSessionMeta(session),
+              });
+            }
+          }
+        }
+      } catch (error) {
+        return next(error);
+      }
+    }
+    return response.json({ authenticated: false, role: null });
+  }
+
+  const studentToken = getSessionToken(request, sessionCookieName);
+  if (studentToken) {
+    try {
+      const now = new Date();
+      const session = await StudentSession.findOne({ tokenHash: hashSessionToken(studentToken) });
+      if (session) {
+        const { absoluteExpiresAt, idleExpiresAt } = getEffectiveSessionExpiry(session, now.getTime());
+        if (now.getTime() < absoluteExpiresAt && now.getTime() < idleExpiresAt) {
+          const student = await Student.findOne({ _id: session.studentId, status: "active" });
+          if (student) {
+            return response.json({
+              authenticated: true,
+              role: "student",
+              student: student.passwordResetRequired
+                ? {
+                    fullName: student.fullName,
+                    email: student.email,
+                    passwordResetRequired: true,
+                  }
+                : {
+                    enrollmentNo: student.enrollmentNo,
+                    fullName: student.fullName,
+                    documentAccess: serializeDocumentAccess(student.documentAccess),
+                    email: student.email,
+                    photoUrl: student.photoContentType ? "/api/students/me/photo" : student.photoUrl,
+                    passwordResetRequired: false,
+                  },
+              session: serializeSessionMeta(session),
+            });
+          }
+        }
+      }
+    } catch (error) {
+      return next(error);
+    }
+  }
+
+  return response.json({ authenticated: false, role: null });
+});
+
 app.get("/api/students/me", requireStudentSession, (request, response) => {
   const student = request.student;
   response.setHeader("Cache-Control", "no-store");
@@ -581,8 +680,10 @@ app.get("/api/students/me", requireStudentSession, (request, response) => {
       stream: student.stream,
       rollNo: student.rollNo,
       academicSession: student.academicSession,
+      year: student.year || "",
       semester: student.semester,
       examSchedule: serializeExamSchedule(student.examSchedule),
+      admitCards: serializeAdmitCards(student.admitCards),
       results: serializeResults(student.results),
       documentAccess: serializeDocumentAccess(student.documentAccess),
       address: student.address,
@@ -638,12 +739,12 @@ app.post(
       : "";
     if (
       currentPassword.length > 128 ||
-      newPassword.length < 12 ||
+      newPassword.length < 4 ||
       newPassword.length > 128 ||
       currentPassword === newPassword
     ) {
       return response.status(400).json({
-        message: "Enter your current password and a different new password of at least 12 characters.",
+        message: "Enter your current password and a different new password of at least 4 characters.",
       });
     }
 
@@ -821,7 +922,7 @@ app.post(
     if (request.file && !isValidStudentPhoto(request.file)) {
       return response.status(400).json({ message: "The uploaded photo file is invalid." });
     }
-    const temporaryPassword = generateTemporaryPassword();
+    const temporaryPassword = generateTemporaryPassword(profile.dateOfBirth);
     const student = await Student.create({
       ...profile,
       ...(request.file
@@ -882,7 +983,7 @@ app.post(
           requirePassword: false,
           allowPassword: false,
         });
-        const temporaryPassword = generateTemporaryPassword();
+        const temporaryPassword = generateTemporaryPassword(profile.dateOfBirth);
         const student = await Student.create({
           ...profile,
           passwordHash: await hashPassword(temporaryPassword),
@@ -992,7 +1093,7 @@ app.post(
       const student = await Student.findById(request.params.id);
       if (!student) return response.status(404).json({ message: "Student record was not found." });
 
-      const temporaryPassword = generateTemporaryPassword();
+      const temporaryPassword = generateTemporaryPassword(student.dateOfBirth);
       student.passwordHash = await hashPassword(temporaryPassword);
       student.passwordResetRequired = true;
       await student.save();
@@ -1076,7 +1177,7 @@ app.post("/api/inquiries", requireAllowedOrigin, async (request, response, next)
 
   if (mongoose.connection.readyState !== 1) {
     return response.status(503).json({
-      message: "Enquiries are temporarily unavailable. Please contact info@saveethaamaravatiuniversity.ac.in.",
+      message: "Enquiries are temporarily unavailable. Please contact info@sauni.in.",
     });
   }
 
@@ -1232,7 +1333,7 @@ app.post("/api/applications", requireAllowedOrigin, upload.fields(applicationUpl
 
   if (mongoose.connection.readyState !== 1) {
     return response.status(503).json({
-      message: "Applications are temporarily unavailable. Please contact info@saveethaamaravatiuniversity.ac.in.",
+      message: "Applications are temporarily unavailable. Please contact info@sauni.in.",
     });
   }
 

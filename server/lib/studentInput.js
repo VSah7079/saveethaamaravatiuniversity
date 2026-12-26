@@ -7,8 +7,10 @@ const studentFieldNames = new Set([
   "stream",
   "rollNo",
   "academicSession",
+  "year",
   "semester",
   "examSchedule",
+  "admitCards",
   "results",
   "documentAccess",
   "address",
@@ -22,7 +24,11 @@ const studentFieldNames = new Set([
 ]);
 const requiredFields = ["enrollmentNo", "fullName", "course", "stream", "email"];
 const csvStudentFields = [...studentFieldNames].filter(
-  (field) => field !== "examSchedule" && field !== "results" && field !== "documentAccess",
+  (field) =>
+    field !== "examSchedule" &&
+    field !== "admitCards" &&
+    field !== "results" &&
+    field !== "documentAccess",
 );
 const csvFields = new Set(csvStudentFields.map((field) => field.toLowerCase()));
 const canonicalCsvFields = new Map(csvStudentFields.map((field) => [field.toLowerCase(), field]));
@@ -86,6 +92,31 @@ function normalizeExamSchedule(input) {
   });
 }
 
+function normalizeAdmitCards(input) {
+  if (!Array.isArray(input) || input.length > 20) {
+    throw new StudentInputError("Enter valid admit cards with no more than 20 entries.");
+  }
+  return input.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new StudentInputError("Enter valid admit card entries.");
+    }
+    const allowedKeys = ["year", "semester", "academicSession", "papers"];
+    if (Object.keys(entry).some((key) => !allowedKeys.includes(key))) {
+      throw new StudentInputError("The admit card entry contains unsupported fields.");
+    }
+    const year = readString(entry, "year", 40);
+    const semester = readString(entry, "semester", 40);
+    const academicSession = readString(entry, "academicSession", 40);
+    const rawPapers = entry.papers === undefined ? [] : entry.papers;
+    const papers = normalizeExamSchedule(rawPapers);
+    if (!year && !semester && !academicSession && papers.length === 0) return [];
+    if (!year && !semester) {
+      throw new StudentInputError("Each admit card entry needs a year or semester.");
+    }
+    return [{ year, semester, academicSession, papers }];
+  });
+}
+
 function readOptionalMark(item, key) {
   const raw = item[key];
   if (raw === undefined || raw === null || raw === "") return null;
@@ -104,10 +135,11 @@ function normalizeResults(input) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new StudentInputError("Enter valid semester results.");
     }
-    const allowedKeys = ["semester", "academicSession", "subjects"];
+    const allowedKeys = ["year", "semester", "academicSession", "subjects"];
     if (Object.keys(entry).some((key) => !allowedKeys.includes(key))) {
       throw new StudentInputError("The results contain unsupported fields.");
     }
+    const year = readString(entry, "year", 40);
     const semester = readString(entry, "semester", 40);
     const academicSession = readString(entry, "academicSession", 40);
     const rawSubjects = entry.subjects === undefined ? [] : entry.subjects;
@@ -158,11 +190,11 @@ function normalizeResults(input) {
       }];
     });
 
-    if (!semester && !academicSession && subjects.length === 0) return [];
+    if (!year && !semester && !academicSession && subjects.length === 0) return [];
     if (!semester) {
       throw new StudentInputError("Each result entry needs a semester label.");
     }
-    return [{ semester, academicSession, subjects }];
+    return [{ year, semester, academicSession, subjects }];
   });
 }
 
@@ -231,6 +263,7 @@ export function normalizeStudentInput(
     ["stream", 120, { required: !partial }],
     ["rollNo", 32, {}],
     ["academicSession", 40, {}],
+    ["year", 40, {}],
     ["semester", 40, {}],
     ["address", 300, {}],
     ["location", 120, {}],
@@ -289,6 +322,10 @@ export function normalizeStudentInput(
 
   if (Object.hasOwn(input, "examSchedule")) {
     normalized.examSchedule = normalizeExamSchedule(input.examSchedule);
+  }
+
+  if (Object.hasOwn(input, "admitCards")) {
+    normalized.admitCards = normalizeAdmitCards(input.admitCards);
   }
 
   if (Object.hasOwn(input, "results")) {

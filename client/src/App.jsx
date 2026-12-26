@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import AdmissionForm from "./AdmissionForm.jsx";
 import LoginPortal from "./LoginPortal.jsx";
+import NoticePopup from "./NoticePopup.jsx";
 import PortalLogin from "./PortalLogin.jsx";
 import StudentDashboard from "./StudentDashboard.jsx";
 import AdminDashboard from "./AdminDashboard.jsx";
@@ -279,6 +280,7 @@ function UniversitySite() {
   const [activeTestimonial, setActiveTestimonial] = useState(0);
   const [menuOpen, setMenuOpen] = useState(false);
   const [admissionOpen, setAdmissionOpen] = useState(false);
+  const [noticeOpen, setNoticeOpen] = useState(true);
   const [universityAboutExpanded, setUniversityAboutExpanded] = useState(false);
   const [activeStudent, setActiveStudent] = useState(null);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
@@ -290,7 +292,7 @@ function UniversitySite() {
 
     async function checkStudentSession() {
       try {
-        const response = await fetch("/api/students/me?check=1", {
+        const response = await fetch("/api/auth/session", {
           headers: { Accept: "application/json" },
           cache: "no-store",
         });
@@ -301,8 +303,11 @@ function UniversitySite() {
           return;
         }
         const result = await response.json().catch(() => ({}));
-        if (!cancelled && result.student && typeof result.student === "object") {
+        if (!cancelled && result.authenticated && result.student && typeof result.student === "object") {
           setActiveStudent(result.student);
+        } else if (!cancelled) {
+          setActiveStudent(null);
+          setProfileMenuOpen(false);
         }
       } catch {
         // Keep current UI state on transient network errors.
@@ -398,13 +403,13 @@ function UniversitySite() {
       <div className="utility-bar" id="page-top">
         <div className="container utility-inner">
           <div className="utility-contact">
-            <a href="mailto:info@saveethaamaravatiuniversity.ac.in">
+            <a href="mailto:info@sauni.in">
               <Mail size={14} />
-              info@saveethaamaravatiuniversity.ac.in
+              info@sauni.in
             </a>
-            <a href="tel:+918062182405">
+            <a href="tel:+918409280259">
               <Phone size={14} />
-              +91 80621 82405
+              +91 8409280259
             </a>
           </div>
           {activeStudent ? (
@@ -972,9 +977,9 @@ function UniversitySite() {
           </div>
           <div className="footer-column footer-contact">
             <h3>Contact Us</h3>
-            <a href="tel:+918062182405"><Phone size={14} />+91-8062182405</a>
-            <a href="mailto:info@saveethaamaravatiuniversity.ac.in"><Mail size={14} />info@saveethaamaravatiuniversity.ac.in</a>
-            <a href="mailto:vc@saveethaamaravatiuniversity.ac.in"><Mail size={14} />vc@saveethaamaravatiuniversity.ac.in</a>
+            <a href="tel:+918409280259"><Phone size={14} />+91-8409280259</a>
+            <a href="mailto:info@sauni.in"><Mail size={14} />info@sauni.in</a>
+            <a href="mailto:vc@sauni.in"><Mail size={14} />vc@sauni.in</a>
             <div className="footer-address"><MapPin size={14} /><span>Vaishnavi Complex, Vijayawada, Andhra Pradesh, 520008</span></div>
           </div>
         </div>
@@ -983,6 +988,7 @@ function UniversitySite() {
         </div>
       </footer>
       <a className="back-to-top" href="#page-top" aria-label="Back to top"><ArrowUp size={19} /></a>
+      {noticeOpen && !admissionOpen && <NoticePopup onClose={() => setNoticeOpen(false)} />}
       {admissionOpen && <AdmissionForm onClose={() => setAdmissionOpen(false)} />}
     </>
   );
