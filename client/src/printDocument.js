@@ -35,7 +35,7 @@ async function waitForAssets(doc) {
   const fontPromises = [];
   if (doc.fonts?.load) {
     fontPromises.push(
-      doc.fonts.load('400 38px "UnifrakturMaguntia"').catch(() => undefined),
+      doc.fonts.load('400 44px "UnifrakturMaguntia"').catch(() => undefined),
       doc.fonts.load('700 36px "Playfair Display"').catch(() => undefined),
       doc.fonts.load('700 14px "Inter"').catch(() => undefined),
     );

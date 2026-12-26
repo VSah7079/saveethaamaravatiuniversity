@@ -171,7 +171,7 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
           width: 210mm !important;
           min-height: 296mm !important;
           margin: 0 !important;
-          padding: 10mm 14mm 12mm !important;
+          padding: 9mm 11mm 10mm !important;
           border: 0 !important;
           box-shadow: none !important;
           display: flex !important;
@@ -179,15 +179,17 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
           page: auto !important;
         }
         .marksheet-university {
-          font-size: 38px !important;
-          line-height: 1.2 !important;
+          font-size: 44px !important;
+          line-height: 1.15 !important;
           white-space: nowrap !important;
-          color: #d60000 !important;
-          font-family: "UnifrakturMaguntia", "Playfair Display", Georgia, serif !important;
-          margin: 0 0 4px !important;
+          color: #c80000 !important;
+          font-family: "UnifrakturMaguntia", "Old English Text MT", "Playfair Display", Georgia, serif !important;
+          margin: 0 0 2px !important;
         }
         .marksheet-watermark {
-          opacity: 0.24 !important;
+          top: 82px !important;
+          width: 410px !important;
+          opacity: 0.25 !important;
         }
         .marksheet-grand-score {
           color: #1d35d8 !important;

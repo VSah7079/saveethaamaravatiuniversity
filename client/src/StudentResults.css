@@ -163,7 +163,7 @@
   flex-direction: column;
   width: 100%;
   min-height: 1080px;
-  padding: 20px 38px 36px;
+  padding: 20px 32px 34px;
   border: 1px solid #e5e7eb;
   background: #fff;
   box-shadow: 0 8px 28px rgba(16, 36, 79, 0.08);
@@ -177,20 +177,20 @@
 
 .marksheet-logo {
   display: block;
-  width: 150px;
+  width: 152px;
   height: auto;
   margin: 0 auto 2px;
   object-fit: contain;
 }
 
 .marksheet-university {
-  margin: 0 0 4px;
-  color: #d60000;
-  font-family: "UnifrakturMaguntia", "Playfair Display", Georgia, serif;
-  font-size: clamp(22px, 3.6vw, 40px);
+  margin: 0 0 2px;
+  color: #c80000;
+  font-family: "UnifrakturMaguntia", "Old English Text MT", "Playfair Display", Georgia, serif;
+  font-size: clamp(22px, 4.1vw, 44px);
   font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: 0.3px;
+  line-height: 1.15;
+  letter-spacing: 0.1px;
   white-space: nowrap;
 }
 
@@ -211,8 +211,8 @@
   display: flex;
   align-items: baseline;
   gap: 28px;
-  margin-bottom: 12px;
-  padding-left: 44px;
+  margin-bottom: 10px;
+  padding-left: 36px;
   color: #000;
   font-size: 13.5px;
 }
@@ -235,8 +235,8 @@
 
 .marksheet-details {
   display: grid;
-  gap: 9px;
-  margin: 8px 0 0 78px;
+  gap: 10px;
+  margin: 10px 0 0 64px;
   color: #111;
   font-size: 12.5px;
 }
@@ -272,7 +272,7 @@
   display: inline-flex;
   align-items: baseline;
   gap: 10px;
-  padding-top: 0;
+  margin-top: -2px;
   color: #111;
   font-size: 12px;
   white-space: nowrap;
@@ -306,12 +306,12 @@
 .marksheet-watermark {
   position: absolute;
   z-index: 0;
-  top: 46px;
+  top: 82px;
   left: 50%;
-  width: 390px;
+  width: 410px;
   height: auto;
   transform: translateX(-50%);
-  opacity: 0.24;
+  opacity: 0.25;
   pointer-events: none;
   user-select: none;
 }
@@ -559,7 +559,7 @@
     width: 210mm;
     min-height: 296mm;
     margin: 0;
-    padding: 10mm 14mm 12mm;
+    padding: 9mm 11mm 10mm;
     border: 0;
     box-shadow: none;
     break-inside: avoid;
@@ -569,16 +569,18 @@
   }
 
   .marksheet-university {
-    font-size: 38px !important;
-    line-height: 1.2 !important;
+    font-size: 44px !important;
+    line-height: 1.15 !important;
     white-space: nowrap !important;
-    color: #d60000 !important;
+    color: #c80000 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
 
   .marksheet-watermark {
-    opacity: 0.24 !important;
+    top: 82px !important;
+    width: 410px !important;
+    opacity: 0.25 !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
