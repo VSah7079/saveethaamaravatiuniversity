@@ -25,6 +25,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import StudentIdCard from "./StudentIdCard.jsx";
+import StudentAdmitCard from "./StudentAdmitCard.jsx";
 import "./AdminDashboard.css";
 
 const defaultDocumentAccess = {
@@ -200,6 +202,9 @@ function AdminDashboard() {
   const [newPasswordInput, setNewPasswordInput] = useState("");
   const [newPasswordVisible, setNewPasswordVisible] = useState(false);
   const [passwordModalError, setPasswordModalError] = useState("");
+
+  const [previewIdCardStudent, setPreviewIdCardStudent] = useState(null);
+  const [previewAdmitCardStudent, setPreviewAdmitCardStudent] = useState(null);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -774,6 +779,29 @@ function AdminDashboard() {
     }
   }
 
+  useEffect(() => {
+    if (!previewAdmitCardStudent) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") setPreviewAdmitCardStudent(null);
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [previewAdmitCardStudent]);
+
+  function openIdCardPreview(student) {
+    setPreviewAdmitCardStudent(null);
+    setPreviewIdCardStudent({
+      ...student,
+      photoUrl: student.photoPath || student.photoUrl || "",
+      idCardSealUrl,
+    });
+  }
+
+  function openAdmitCardPreview(student) {
+    setPreviewIdCardStudent(null);
+    setPreviewAdmitCardStudent(student);
+  }
+
   function openResetPasswordModal(student) {
     setPasswordModalStudent(student);
     setNewPasswordInput("");
@@ -1205,6 +1233,8 @@ function AdminDashboard() {
                               </td>
                               <td>
                                 <div className="admin-row-actions">
+                                  <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
+                                  <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
                                   <button type="button" onClick={() => startEdit(student)}>Edit</button>
                                   <button type="button" onClick={() => openResetPasswordModal(student)}>Password</button>
                                 </div>
@@ -1360,6 +1390,8 @@ function AdminDashboard() {
                             </td>
                             <td>
                               <div className="admin-row-actions">
+                                <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
+                                <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
                                 <button type="button" onClick={() => startEdit(student)}>Edit</button>
                                 <button
                                   type="button"
@@ -2154,6 +2186,50 @@ function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </section>
+        </div>
+      )}
+
+      {previewIdCardStudent && (
+        <StudentIdCard
+          student={previewIdCardStudent}
+          onClose={() => setPreviewIdCardStudent(null)}
+        />
+      )}
+
+      {previewAdmitCardStudent && (
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreviewAdmitCardStudent(null);
+          }}
+        >
+          <section
+            className="admin-preview-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-admit-preview-title"
+          >
+            <header>
+              <div>
+                <span className="admin-section-kicker">ADMIT CARD PREVIEW</span>
+                <h2 id="admin-admit-preview-title">
+                  {previewAdmitCardStudent.fullName} ({previewAdmitCardStudent.enrollmentNo})
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                aria-label="Close admit card preview"
+                onClick={() => setPreviewAdmitCardStudent(null)}
+              >
+                <X size={16} />
+              </button>
+            </header>
+            <div className="admin-preview-modal-body">
+              <StudentAdmitCard student={previewAdmitCardStudent} />
+            </div>
           </section>
         </div>
       )}
