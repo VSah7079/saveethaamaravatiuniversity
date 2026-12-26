@@ -1,5 +1,28 @@
 import { useEffect, useRef, useState } from "react";
-import { Copy, Eye, EyeOff, KeyRound, LogOut, Plus, Search, Trash2, UserRound, X } from "lucide-react";
+import {
+  Award,
+  CheckCircle2,
+  Copy,
+  CreditCard,
+  Eye,
+  EyeOff,
+  FileSpreadsheet,
+  FileText,
+  GraduationCap,
+  KeyRound,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  MessageSquare,
+  Plus,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  UserRound,
+  Users,
+  X,
+} from "lucide-react";
 import "./AdminDashboard.css";
 
 const defaultDocumentAccess = {
@@ -32,24 +55,6 @@ const emptyStudent = {
   category: "",
   photoUrl: "",
 };
-
-function computeSemesterTotals(subjects = []) {
-  const sum = (key) => {
-    const nums = subjects
-      .map((s) => (s[key] === "" || s[key] === null || s[key] === undefined ? null : Number(s[key])))
-      .filter((n) => n !== null && Number.isFinite(n));
-    return nums.length === 0 ? "—" : nums.reduce((acc, n) => acc + n, 0);
-  };
-  const theoryMax = sum("theoryMax");
-  const theoryObtained = sum("theoryObtained");
-  const practicalMax = sum("practicalMax");
-  const practicalObtained = sum("practicalObtained");
-  const total =
-    theoryObtained === "—" && practicalObtained === "—"
-      ? "—"
-      : (theoryObtained === "—" ? 0 : theoryObtained) + (practicalObtained === "—" ? 0 : practicalObtained);
-  return { theoryMax, theoryObtained, practicalMax, practicalObtained, total };
-}
 
 const yearOptions = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year"];
 
@@ -92,6 +97,45 @@ const profileFields = [
   ["photoUrl", "Photo URL", false],
 ];
 
+function computeSemesterTotals(subjects = []) {
+  const sum = (key) => {
+    const nums = subjects
+      .map((s) => (s[key] === "" || s[key] === null || s[key] === undefined ? null : Number(s[key])))
+      .filter((n) => n !== null && Number.isFinite(n));
+    return nums.length === 0 ? "—" : nums.reduce((acc, n) => acc + n, 0);
+  };
+  const theoryMax = sum("theoryMax");
+  const theoryObtained = sum("theoryObtained");
+  const practicalMax = sum("practicalMax");
+  const practicalObtained = sum("practicalObtained");
+  const total =
+    theoryObtained === "—" && practicalObtained === "—"
+      ? "—"
+      : (theoryObtained === "—" ? 0 : theoryObtained) + (practicalObtained === "—" ? 0 : practicalObtained);
+  return { theoryMax, theoryObtained, practicalMax, practicalObtained, total };
+}
+
+function formatDateTime(value) {
+  if (!value) return "—";
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return "—";
+  return new Intl.DateTimeFormat("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(date);
+}
+
+function getInitials(name) {
+  return String(name || "S")
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+}
+
 async function responseJson(response) {
   return response.json().catch(() => ({}));
 }
@@ -103,35 +147,58 @@ function redirectToLogin(reason = "") {
 
 function AdminDashboard() {
   const [admin, setAdmin] = useState(null);
+  const [activeTab, setActiveTab] = useState("overview");
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const [overview, setOverview] = useState({
+    stats: {
+      totalStudents: 0,
+      activeStudents: 0,
+      suspendedStudents: 0,
+      studentsWithAdmitCards: 0,
+      studentsWithResults: 0,
+      totalInquiries: 0,
+      totalApplications: 0,
+    },
+    recentStudents: [],
+  });
+  const [inquiries, setInquiries] = useState([]);
+  const [applications, setApplications] = useState([]);
+
   const [students, setStudents] = useState([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+
   const [form, setForm] = useState(emptyStudent);
   const [editingId, setEditingId] = useState("");
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
   const [storedPhotoPath, setStoredPhotoPath] = useState("");
   const photoInputRef = useRef(null);
+
   const [csvFile, setCsvFile] = useState(null);
   const [credentials, setCredentials] = useState([]);
   const [importErrors, setImportErrors] = useState([]);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [busyStudentId, setBusyStudentId] = useState("");
+
   const [passwordModalStudent, setPasswordModalStudent] = useState(null);
   const [newPasswordInput, setNewPasswordInput] = useState("");
   const [newPasswordVisible, setNewPasswordVisible] = useState(false);
   const [passwordModalError, setPasswordModalError] = useState("");
+
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
-    document.title = "Student Administration | Saveetha Amaravati University";
+    document.title = "Admin Dashboard | Saveetha Amaravati University";
   }, []);
 
   useEffect(() => {
@@ -166,24 +233,36 @@ function AdminDashboard() {
 
         const query = new URLSearchParams({ page: String(page) });
         if (search) query.set("search", search);
-        const studentsResponse = await fetch(`/api/admin/students?${query}`, {
-          headers: { Accept: "application/json" },
-          cache: "no-store",
-        });
-        const studentsResult = await responseJson(studentsResponse);
-        if (studentsResponse.status === 401) {
+
+        const [studentsRes, overviewRes, inquiriesRes, applicationsRes] = await Promise.all([
+          fetch(`/api/admin/students?${query}`, { headers: { Accept: "application/json" }, cache: "no-store" }),
+          fetch("/api/admin/overview", { headers: { Accept: "application/json" }, cache: "no-store" }),
+          fetch("/api/admin/inquiries", { headers: { Accept: "application/json" }, cache: "no-store" }),
+          fetch("/api/admin/applications", { headers: { Accept: "application/json" }, cache: "no-store" }),
+        ]);
+
+        if (studentsRes.status === 401 || overviewRes.status === 401) {
           redirectToLogin();
           return;
         }
-        if (!studentsResponse.ok) {
+
+        const studentsResult = await responseJson(studentsRes);
+        if (!studentsRes.ok) {
           throw new Error(studentsResult.message || "Student records could not be loaded.");
         }
+
+        const overviewResult = overviewRes.ok ? await responseJson(overviewRes) : null;
+        const inquiriesResult = inquiriesRes.ok ? await responseJson(inquiriesRes) : null;
+        const applicationsResult = applicationsRes.ok ? await responseJson(applicationsRes) : null;
 
         if (!cancelled) {
           setAdmin(adminResult.admin);
           setStudents(studentsResult.students);
           setTotal(studentsResult.total);
           setPages(studentsResult.pages);
+          if (overviewResult?.stats) setOverview(overviewResult);
+          if (Array.isArray(inquiriesResult?.inquiries)) setInquiries(inquiriesResult.inquiries);
+          if (Array.isArray(applicationsResult?.applications)) setApplications(applicationsResult.applications);
         }
       } catch (requestError) {
         if (!cancelled) {
@@ -210,7 +289,7 @@ function AdminDashboard() {
           cache: "no-store",
         });
         if (response.status === 401) {
-          const result = await response.json().catch(() => ({}));
+          const result = await responseJson(response);
           redirectToLogin(result.code === "SESSION_INACTIVE" ? "inactive" : "expired");
         }
       } catch {
@@ -230,35 +309,14 @@ function AdminDashboard() {
     };
   }, [admin]);
 
+  function selectTab(tab) {
+    setActiveTab(tab);
+    setSidebarOpen(false);
+  }
+
   function updateField(event) {
     const { name, value } = event.target;
     setForm((current) => ({ ...current, [name]: value }));
-  }
-
-  function updateExamField(index, key, value) {
-    setForm((current) => ({
-      ...current,
-      examSchedule: current.examSchedule.map((paper, paperIndex) =>
-        paperIndex === index ? { ...paper, [key]: value } : paper,
-      ),
-    }));
-  }
-
-  function addExamPaper() {
-    setForm((current) => ({
-      ...current,
-      examSchedule: [
-        ...current.examSchedule,
-        { subjectCode: "", subjectName: "", examDate: "", timing: "" },
-      ],
-    }));
-  }
-
-  function removeExamPaper(index) {
-    setForm((current) => ({
-      ...current,
-      examSchedule: current.examSchedule.filter((_paper, paperIndex) => paperIndex !== index),
-    }));
   }
 
   function toggleDocumentAccess(key) {
@@ -494,6 +552,8 @@ function AdminDashboard() {
     if (photoInputRef.current) photoInputRef.current.value = "";
     setNotice("");
     setError("");
+    selectTab("form");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   function startEdit(student) {
@@ -549,6 +609,7 @@ function AdminDashboard() {
     if (photoInputRef.current) photoInputRef.current.value = "";
     setNotice("");
     setError("");
+    selectTab("form");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -619,6 +680,7 @@ function AdminDashboard() {
       if (photoInputRef.current) photoInputRef.current.value = "";
       formElement.reset();
       setReloadCount((count) => count + 1);
+      selectTab("students");
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Student record could not be saved.");
     } finally {
@@ -756,7 +818,10 @@ function AdminDashboard() {
         return;
       }
       if (!response.ok) throw new Error(result.message || "Student record could not be deleted.");
-      if (editingId === student.id) startCreate();
+      if (editingId === student.id) {
+        setEditingId("");
+        setForm({ ...emptyStudent, documentAccess: { ...defaultDocumentAccess } });
+      }
       setNotice(result.message || "Student record deleted.");
       setReloadCount((count) => count + 1);
     } catch (requestError) {
@@ -807,634 +872,1041 @@ function AdminDashboard() {
     event.preventDefault();
     setPage(1);
     setSearch(searchInput.trim());
+    selectTab("students");
   }
 
   if (loading && !admin) {
-    return <main className="admin-page-state" role="status">Loading administration portal...</main>;
+    return <main className="admin-page-state" role="status">Loading administration dashboard...</main>;
   }
 
+  const stats = overview.stats;
+  const pageTitles = {
+    overview: ["Dashboard Overview", "Live summary of students, documents, inquiries, and admission applications."],
+    students: ["Students Directory", "Search, edit, reset passwords, suspend, or delete student accounts."],
+    form: [editingId ? "Edit Student Record" : "Add New Student", "Manage profile, photo, document permissions, admit cards, and marksheets."],
+    import: ["Bulk CSV Import", "Import up to 100 enrolled student records at once."],
+    inquiries: ["Website Inquiries", "Latest enquiries submitted from the university homepage."],
+    admissions: ["Admission Applications", "Latest online admission applications submitted via the portal."],
+  };
+
+  const navItems = [
+    { id: "overview", label: "Overview", icon: LayoutDashboard },
+    { id: "students", label: "Students", icon: Users, badge: stats.totalStudents || total },
+    { id: "form", label: editingId ? "Edit Student" : "Add Student", icon: UserPlus },
+    { id: "import", label: "CSV Import", icon: FileSpreadsheet },
+    { id: "inquiries", label: "Inquiries", icon: MessageSquare, badge: stats.totalInquiries },
+    { id: "admissions", label: "Admissions", icon: FileText, badge: stats.totalApplications },
+  ];
+
+  const todayLabel = new Intl.DateTimeFormat("en-IN", {
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(new Date());
+
   return (
-    <main className="admin-page">
-      <header className="admin-header">
-        <div className="admin-header-brand">
-          <span className="admin-brand-icon"><UserRound size={20} /></span>
+    <div className="admin-shell">
+      <aside className={`admin-sidebar${sidebarOpen ? " is-open" : ""}`}>
+        <div className="admin-sidebar-brand">
+          <img src="/university-logo.png" alt="" />
           <div>
-            <strong>Student Administration</strong>
-            <span>Saveetha Amaravati University</span>
+            <strong>SAU Admin</strong>
+            <span>Control Panel</span>
           </div>
+          <button
+            type="button"
+            className="admin-sidebar-close"
+            aria-label="Close navigation"
+            onClick={() => setSidebarOpen(false)}
+          >
+            <X size={18} />
+          </button>
         </div>
-        <div className="admin-header-account">
-          <span>{admin?.fullName || admin?.email}</span>
-          <button type="button" onClick={signOut} disabled={busyStudentId === "admin"}>
+
+        <nav className="admin-sidebar-nav" aria-label="Admin sections">
+          {navItems.map(({ id, label, icon: Icon, badge }) => (
+            <button
+              key={id}
+              type="button"
+              className={`admin-nav-item${activeTab === id ? " is-active" : ""}`}
+              onClick={() => (id === "form" && !editingId ? startCreate() : selectTab(id))}
+            >
+              <Icon size={17} />
+              <span>{label}</span>
+              {typeof badge === "number" && badge > 0 && (
+                <em className="admin-nav-badge">{badge}</em>
+              )}
+            </button>
+          ))}
+        </nav>
+
+        <div className="admin-sidebar-footer">
+          <div className="admin-account-card">
+            <span className="admin-account-avatar">{getInitials(admin?.fullName || admin?.email)}</span>
+            <div className="admin-account-meta">
+              <strong>{admin?.fullName || "Administrator"}</strong>
+              <span>{admin?.email}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="admin-logout-btn"
+            onClick={signOut}
+            disabled={busyStudentId === "admin"}
+          >
             <LogOut size={15} /> Sign out
           </button>
         </div>
-      </header>
+      </aside>
 
-      <div className="admin-content">
-        <section className="admin-intro">
-          <div>
-            <p>ADMIN CONTROL</p>
-            <h1>Student records</h1>
-            <span>Manage profiles, document visibility, admit card schedules, and semester marksheets from one place.</span>
-          </div>
-          <strong>{total} {total === 1 ? "student" : "students"}</strong>
-        </section>
+      {sidebarOpen && (
+        <div
+          className="admin-sidebar-scrim"
+          role="presentation"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
 
-        {error && <p className="admin-message admin-message-error" role="alert">{error}</p>}
-        {notice && <p className="admin-message admin-message-success" role="status">{notice}</p>}
-        {credentials.length > 0 && (
-          <section className="admin-credentials" aria-label="Temporary student credentials">
+      <div className="admin-workspace">
+        <header className="admin-topbar">
+          <div className="admin-topbar-left">
+            <button
+              type="button"
+              className="admin-menu-btn"
+              aria-label="Open navigation"
+              onClick={() => setSidebarOpen(true)}
+            >
+              <Menu size={20} />
+            </button>
             <div>
-              <strong>{credentials.length} temporary credential{credentials.length === 1 ? "" : "s"} ready</strong>
-              <span>Passwords are shown once and held only in this page until you clear it or leave.</span>
-              <span>Download and deliver this file securely; delete it after distribution. If lost, reset the student's password.</span>
+              <h1>{pageTitles[activeTab][0]}</h1>
+              <p>{pageTitles[activeTab][1]}</p>
             </div>
-            <button type="button" onClick={downloadCredentials}>Download credentials JSON</button>
-            <button type="button" className="admin-secondary-button" onClick={clearCredentials}>Clear</button>
-          </section>
-        )}
-
-        <section className="admin-form-card" aria-labelledby="student-form-title">
-          <div className="admin-card-heading">
-            <div>
-              <span className="admin-section-kicker">{editingId ? "EDIT RECORD" : "NEW RECORD"}</span>
-              <h2 id="student-form-title">{editingId ? "Update student" : "Add student"}</h2>
-            </div>
-            {editingId ? (
-              <button type="button" className="admin-secondary-button" onClick={startCreate}>
-                <X size={15} /> Cancel edit
-              </button>
-            ) : (
-              <span className="admin-required-note">* Required fields</span>
-            )}
           </div>
+          <div className="admin-topbar-actions">
+            <span className="admin-live-pill">
+              <span /> Live Portal
+            </span>
+            <button type="button" className="admin-primary-button" onClick={startCreate}>
+              <Plus size={15} /> Add student
+            </button>
+          </div>
+        </header>
 
-          <form onSubmit={submitStudent}>
-            <div className="admin-fields-grid">
-              {profileFields.map(([key, label, required]) => (
-                <label className={`admin-field ${key === "address" ? "admin-field-wide" : ""}`} key={key}>
-                  <span>{label}{required && <b> *</b>}</span>
-                  {key === "year" ? (
-                    <select
-                      name={key}
-                      value={form[key]}
-                      onChange={updateField}
-                      required={required}
-                    >
-                      <option value="">Select year</option>
-                      {getYearSelectOptions(form[key]).map((option) => (
-                        <option key={option} value={option}>{option}</option>
-                      ))}
-                    </select>
-                  ) : key === "semester" ? (
-                    <select
-                      name={key}
-                      value={form[key]}
-                      onChange={updateField}
-                      required={required}
-                    >
-                      <option value="">Select semester</option>
-                      {getSemesterSelectOptions(form[key]).map((option) => (
-                        <option key={option} value={option}>
-                          {/^\d+$/.test(option) ? `Semester ${option}` : option}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type={key === "email" ? "email" : key === "dateOfBirth" ? "date" : "text"}
-                      name={key}
-                      value={form[key]}
-                      onChange={updateField}
-                      required={required}
-                      maxLength={key === "photoUrl" ? 2048 : undefined}
-                      placeholder={key === "photoUrl" ? "https://... or /images/..." : ""}
-                    />
-                  )}
-                </label>
-              ))}
-            </div>
-            <div className="admin-photo-upload">
-              <label className="admin-field">
-              <span>Upload student photo (JPG, PNG or WebP; max 2 MB)</span>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(event) => {
-                  const file = event.target.files?.[0] ?? null;
-                  if (file && file.size > 2 * 1024 * 1024) {
-                    setError("Student photo must be 2 MB or smaller.");
-                    event.target.value = "";
-                    setPhotoFile(null);
-                    return;
-                  }
-                  setError("");
-                  setPhotoFile(file);
-                }}
-              />
-              </label>
-              {photoPreviewUrl && (
-              <img
-                className="admin-photo-preview"
-                src={photoPreviewUrl}
-                alt="Student photo preview"
-                onError={() => setPhotoPreviewUrl("")}
-              />
-              )}
-            </div>
-            <div className="admin-access-controls">
-              <div className="admin-exam-heading">
-                <div>
-                  <strong>Portal document access</strong>
-                  <span>Control which documents this student can view and download from their dashboard.</span>
+        <main className="admin-content">
+          {error && <p className="admin-message admin-message-error" role="alert">{error}</p>}
+          {notice && <p className="admin-message admin-message-success" role="status">{notice}</p>}
+
+          {credentials.length > 0 && (
+            <section className="admin-credentials" aria-label="Initial student credentials">
+              <div>
+                <strong>{credentials.length} student credential{credentials.length === 1 ? "" : "s"} ready</strong>
+                <span>Initial passwords are shown once and held only in this page until you clear or leave.</span>
+              </div>
+              <button type="button" onClick={downloadCredentials}>Download JSON</button>
+              <button type="button" className="admin-secondary-button" onClick={clearCredentials}>Clear</button>
+            </section>
+          )}
+
+          {activeTab === "overview" && (
+            <>
+              <section className="admin-hero-banner">
+                <div className="admin-hero-copy">
+                  <span className="admin-hero-kicker">SAVEETHA AMARAVATI UNIVERSITY · {todayLabel}</span>
+                  <h2>Welcome back, {admin?.fullName || "Administrator"}</h2>
+                  <p>Manage student accounts, year/semester admit cards, marksheets, inquiries, and admission applications from one place.</p>
                 </div>
-              </div>
-              <div className="admin-access-toggles">
-                {[
-                  ["idCard", "ID Card"],
-                  ["admitCard", "Admit Card"],
-                  ["results", "Results / Marksheets"],
-                ].map(([key, label]) => (
-                  <label className="admin-toggle-pill" key={key}>
-                    <input
-                      type="checkbox"
-                      checked={form.documentAccess?.[key] !== false}
-                      onChange={() => toggleDocumentAccess(key)}
-                    />
-                    <span>{label}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-            <div className="admin-exam-schedule">
-              <div className="admin-exam-heading">
-                <div>
-                  <strong>Admit cards (Year / Semester wise exam schedule)</strong>
-                  <span>Add year/semester-wise admit cards so students can download each admit card separately.</span>
+                <div className="admin-hero-actions">
+                  <button type="button" className="admin-hero-btn is-light" onClick={startCreate}>
+                    <UserPlus size={15} /> Add Student
+                  </button>
+                  <button type="button" className="admin-hero-btn is-ghost" onClick={() => selectTab("students")}>
+                    <Users size={15} /> View Students
+                  </button>
                 </div>
-                <button type="button" className="admin-secondary-button" onClick={addAdmitCardEntry}>
-                  <Plus size={14} /> Add year / semester admit card
-                </button>
-              </div>
-              {form.admitCards.length === 0 ? (
-                <p className="admin-exam-empty">No admit cards added yet. Click &ldquo;Add year / semester admit card&rdquo; to publish exam papers.</p>
-              ) : (
-                <div className="admin-result-semesters">
-                  {form.admitCards.map((entry, cardIndex) => (
-                    <div className="admin-result-semester-card" key={`admit-card-${cardIndex}`}>
-                      <div className="admin-admit-card-header">
-                        <label className="admin-field">
-                          <span>Year</span>
-                          <select
-                            value={entry.year}
-                            onChange={(event) => updateAdmitCardField(cardIndex, "year", event.target.value)}
-                          >
-                            <option value="">Select year</option>
-                            {getYearSelectOptions(entry.year).map((option) => (
-                              <option key={option} value={option}>{option}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="admin-field">
-                          <span>Semester</span>
-                          <select
-                            value={entry.semester}
-                            onChange={(event) => updateAdmitCardField(cardIndex, "semester", event.target.value)}
-                          >
-                            <option value="">Select semester</option>
-                            {getSemesterSelectOptions(entry.semester).map((option) => (
-                              <option key={option} value={option}>
-                                {/^\d+$/.test(option) ? `Semester ${option}` : option}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className="admin-field">
-                          <span>Academic session</span>
-                          <input
-                            type="text"
-                            value={entry.academicSession}
-                            maxLength={40}
-                            placeholder="e.g. 2018-2021"
-                            onChange={(event) => updateAdmitCardField(cardIndex, "academicSession", event.target.value)}
-                          />
-                        </label>
-                        <div className="admin-result-semester-actions">
-                          <button
-                            type="button"
-                            className="admin-secondary-button"
-                            onClick={() => addAdmitCardPaper(cardIndex)}
-                          >
-                            <Plus size={13} /> Add paper
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-exam-remove"
-                            aria-label={`Remove admit card ${cardIndex + 1}`}
-                            onClick={() => removeAdmitCardEntry(cardIndex)}
-                          >
-                            <Trash2 size={14} />
-                          </button>
-                        </div>
-                      </div>
-                      {entry.papers.length === 0 ? (
-                        <p className="admin-exam-empty">No exam papers in this admit card yet.</p>
-                      ) : (
-                        <div className="admin-exam-list">
-                          {entry.papers.map((paper, paperIndex) => (
-                            <div className="admin-exam-row" key={`admit-${cardIndex}-paper-${paperIndex}`}>
-                              <label className="admin-field">
-                                <span>Subject code</span>
-                                <input
-                                  type="text"
-                                  value={paper.subjectCode}
-                                  maxLength={32}
-                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectCode", event.target.value)}
-                                />
-                              </label>
-                              <label className="admin-field">
-                                <span>Subject name *</span>
-                                <input
-                                  type="text"
-                                  value={paper.subjectName}
-                                  maxLength={120}
-                                  required
-                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectName", event.target.value)}
-                                />
-                              </label>
-                              <label className="admin-field">
-                                <span>Exam date *</span>
-                                <input
-                                  type="date"
-                                  value={paper.examDate}
-                                  required
-                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "examDate", event.target.value)}
-                                />
-                              </label>
-                              <label className="admin-field">
-                                <span>Timing *</span>
-                                <input
-                                  type="text"
-                                  value={paper.timing}
-                                  maxLength={60}
-                                  placeholder="10:00 AM — 12:00 PM"
-                                  required
-                                  onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "timing", event.target.value)}
-                                />
-                              </label>
-                              <button
-                                type="button"
-                                className="admin-exam-remove"
-                                aria-label={`Remove paper ${paperIndex + 1}`}
-                                onClick={() => removeAdmitCardPaper(cardIndex, paperIndex)}
-                              >
-                                <X size={15} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+              </section>
+
+              <section className="admin-kpi-grid" aria-label="Portal statistics">
+                <article className="admin-kpi-card is-navy" onClick={() => selectTab("students")}>
+                  <div className="admin-kpi-icon"><Users size={20} /></div>
+                  <span>Total Students</span>
+                  <strong>{stats.totalStudents}</strong>
+                  <small>Registered accounts</small>
+                </article>
+                <article className="admin-kpi-card is-green" onClick={() => selectTab("students")}>
+                  <div className="admin-kpi-icon"><CheckCircle2 size={20} /></div>
+                  <span>Active Students</span>
+                  <strong>{stats.activeStudents}</strong>
+                  <small>{stats.suspendedStudents} suspended</small>
+                </article>
+                <article className="admin-kpi-card is-blue" onClick={() => selectTab("students")}>
+                  <div className="admin-kpi-icon"><CreditCard size={20} /></div>
+                  <span>Admit Cards</span>
+                  <strong>{stats.studentsWithAdmitCards}</strong>
+                  <small>Students with schedules</small>
+                </article>
+                <article className="admin-kpi-card is-crimson" onClick={() => selectTab("students")}>
+                  <div className="admin-kpi-icon"><Award size={20} /></div>
+                  <span>Results Published</span>
+                  <strong>{stats.studentsWithResults}</strong>
+                  <small>Students with marksheets</small>
+                </article>
+                <article className="admin-kpi-card is-amber" onClick={() => selectTab("inquiries")}>
+                  <div className="admin-kpi-icon"><MessageSquare size={20} /></div>
+                  <span>Inquiries</span>
+                  <strong>{stats.totalInquiries}</strong>
+                  <small>Homepage enquiries</small>
+                </article>
+                <article className="admin-kpi-card is-purple" onClick={() => selectTab("admissions")}>
+                  <div className="admin-kpi-icon"><GraduationCap size={20} /></div>
+                  <span>Admissions</span>
+                  <strong>{stats.totalApplications}</strong>
+                  <small>Online applications</small>
+                </article>
+              </section>
+
+              <div className="admin-overview-grid">
+                <section className="admin-card">
+                  <div className="admin-card-heading">
+                    <div>
+                      <span className="admin-section-kicker">RECENT ACTIVITY</span>
+                      <h2>Recently added students</h2>
                     </div>
+                    <button type="button" className="admin-secondary-button" onClick={() => selectTab("students")}>
+                      View all
+                    </button>
+                  </div>
+                  {overview.recentStudents.length === 0 ? (
+                    <p className="admin-empty-state">No students added yet. Click &ldquo;Add Student&rdquo; to create your first record.</p>
+                  ) : (
+                    <div className="admin-table-wrap">
+                      <table className="admin-student-table">
+                        <thead>
+                          <tr>
+                            <th>Student</th>
+                            <th>Enrollment</th>
+                            <th>Year / Sem</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {overview.recentStudents.map((student) => (
+                            <tr key={student.id}>
+                              <td>
+                                <div className="admin-student-cell">
+                                  <span className="admin-row-avatar">
+                                    {getInitials(student.fullName)}
+                                    {(student.photoPath || student.photoUrl) && (
+                                      <img
+                                        src={student.photoPath || student.photoUrl}
+                                        alt=""
+                                        onError={(e) => e.currentTarget.remove()}
+                                      />
+                                    )}
+                                  </span>
+                                  <div>
+                                    <strong>{student.fullName}</strong>
+                                    <span>{student.email}</span>
+                                  </div>
+                                </div>
+                              </td>
+                              <td><code className="admin-code">{student.enrollmentNo}</code></td>
+                              <td>
+                                <strong>{student.year || "—"}</strong>
+                                <span>{student.semester ? `Semester ${student.semester}` : "—"}</span>
+                              </td>
+                              <td>
+                                <span className={`admin-status-pill ${student.status}`}>{student.status}</span>
+                              </td>
+                              <td>
+                                <div className="admin-row-actions">
+                                  <button type="button" onClick={() => startEdit(student)}>Edit</button>
+                                  <button type="button" onClick={() => openResetPasswordModal(student)}>Password</button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+
+                <aside className="admin-card admin-info-panel">
+                  <span className="admin-section-kicker">SYSTEM STATUS</span>
+                  <h2>Portal controls</h2>
+                  <ul className="admin-status-list">
+                    <li>
+                      <ShieldCheck size={17} />
+                      <div>
+                        <strong>Authentication Active</strong>
+                        <span>8h max session · 30m idle logout</span>
+                      </div>
+                    </li>
+                    <li>
+                      <UserRound size={17} />
+                      <div>
+                        <strong>Direct Password Control</strong>
+                        <span>Min 4 characters, instant update</span>
+                      </div>
+                    </li>
+                    <li>
+                      <CreditCard size={17} />
+                      <div>
+                        <strong>Year-wise Admit Cards</strong>
+                        <span>Separate PDF download per year/sem</span>
+                      </div>
+                    </li>
+                    <li>
+                      <Award size={17} />
+                      <div>
+                        <strong>Statement of Marks</strong>
+                        <span>Auto Theory, Practical &amp; Grand Totals</span>
+                      </div>
+                    </li>
+                  </ul>
+                  <div className="admin-quick-links">
+                    <button type="button" className="admin-secondary-button" onClick={() => selectTab("import")}>
+                      <FileSpreadsheet size={14} /> Bulk CSV Import
+                    </button>
+                    <a href="/" className="admin-secondary-button" target="_blank" rel="noreferrer">
+                      Visit Website
+                    </a>
+                  </div>
+                </aside>
+              </div>
+            </>
+          )}
+
+          {activeTab === "students" && (
+            <section className="admin-card" aria-labelledby="student-list-title">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">DATABASE RECORDS</span>
+                  <h2 id="student-list-title">All students ({total})</h2>
+                </div>
+                <form className="admin-search" onSubmit={submitSearch}>
+                  <Search size={16} aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={searchInput}
+                    onChange={(event) => setSearchInput(event.target.value)}
+                    maxLength={100}
+                    placeholder="Search name, email or enrollment"
+                    aria-label="Search students"
+                  />
+                  <button type="submit">Search</button>
+                </form>
+              </div>
+
+              {loading ? (
+                <p className="admin-empty-state" role="status">Loading student records...</p>
+              ) : students.length === 0 ? (
+                <p className="admin-empty-state">No student records found. Add the first student to get started.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-student-table">
+                    <thead>
+                      <tr>
+                        <th>Student</th>
+                        <th>Enrollment</th>
+                        <th>Course / Year</th>
+                        <th>Documents</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {students.map((student) => {
+                        const admitCount = Array.isArray(student.admitCards) && student.admitCards.length > 0
+                          ? student.admitCards.length
+                          : Array.isArray(student.examSchedule) && student.examSchedule.length > 0
+                            ? 1
+                            : 0;
+                        const resultCount = Array.isArray(student.results) ? student.results.length : 0;
+                        return (
+                          <tr key={student.id}>
+                            <td>
+                              <div className="admin-student-cell">
+                                <span className="admin-row-avatar">
+                                  {getInitials(student.fullName)}
+                                  {(student.photoPath || student.photoUrl) && (
+                                    <img
+                                      src={student.photoPath || student.photoUrl}
+                                      alt=""
+                                      onError={(e) => e.currentTarget.remove()}
+                                    />
+                                  )}
+                                </span>
+                                <div>
+                                  <strong>{student.fullName}</strong>
+                                  <span>{student.email}</span>
+                                </div>
+                              </div>
+                            </td>
+                            <td>
+                              <code className="admin-code">{student.enrollmentNo}</code>
+                              <span>Roll: {student.rollNo || "—"}</span>
+                            </td>
+                            <td>
+                              <strong>{student.course}</strong>
+                              <span>
+                                {[student.stream, student.year, student.semester ? `Sem ${student.semester}` : ""]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="admin-doc-chips">
+                                <span className={admitCount > 0 ? "is-on" : ""}>Admit: {admitCount}</span>
+                                <span className={resultCount > 0 ? "is-on" : ""}>Results: {resultCount}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <span className={`admin-status-pill ${student.status}`}>
+                                {student.status}
+                              </span>
+                              {student.passwordResetRequired && (
+                                <span className="admin-reset-needed">Password change pending</span>
+                              )}
+                            </td>
+                            <td>
+                              <div className="admin-row-actions">
+                                <button type="button" onClick={() => startEdit(student)}>Edit</button>
+                                <button
+                                  type="button"
+                                  onClick={() => openResetPasswordModal(student)}
+                                  disabled={busyStudentId === student.id}
+                                >
+                                  Reset password
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => changeStudentStatus(student)}
+                                  disabled={busyStudentId === student.id}
+                                >
+                                  {busyStudentId === student.id
+                                    ? "Saving..."
+                                    : student.status === "active" ? "Suspend" : "Activate"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="admin-delete-button"
+                                  onClick={() => deleteStudent(student)}
+                                  disabled={busyStudentId === student.id}
+                                >
+                                  Delete
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="admin-pagination">
+                <span>Page {page} of {pages}</span>
+                <div>
+                  <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>
+                    Previous
+                  </button>
+                  <button type="button" disabled={page >= pages || loading} onClick={() => setPage((value) => value + 1)}>
+                    Next
+                  </button>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {activeTab === "form" && (
+            <section className="admin-card" aria-labelledby="student-form-title">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">{editingId ? "EDIT RECORD" : "NEW RECORD"}</span>
+                  <h2 id="student-form-title">{editingId ? "Update student" : "Add student"}</h2>
+                </div>
+                {editingId ? (
+                  <button type="button" className="admin-secondary-button" onClick={startCreate}>
+                    <X size={15} /> Cancel edit
+                  </button>
+                ) : (
+                  <span className="admin-required-note">* Required fields</span>
+                )}
+              </div>
+
+              <form onSubmit={submitStudent}>
+                <div className="admin-fields-grid">
+                  {profileFields.map(([key, label, required]) => (
+                    <label className={`admin-field ${key === "address" ? "admin-field-wide" : ""}`} key={key}>
+                      <span>{label}{required && <b> *</b>}</span>
+                      {key === "year" ? (
+                        <select
+                          name={key}
+                          value={form[key]}
+                          onChange={updateField}
+                          required={required}
+                        >
+                          <option value="">Select year</option>
+                          {getYearSelectOptions(form[key]).map((option) => (
+                            <option key={option} value={option}>{option}</option>
+                          ))}
+                        </select>
+                      ) : key === "semester" ? (
+                        <select
+                          name={key}
+                          value={form[key]}
+                          onChange={updateField}
+                          required={required}
+                        >
+                          <option value="">Select semester</option>
+                          {getSemesterSelectOptions(form[key]).map((option) => (
+                            <option key={option} value={option}>
+                              {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input
+                          type={key === "email" ? "email" : key === "dateOfBirth" ? "date" : "text"}
+                          name={key}
+                          value={form[key]}
+                          onChange={updateField}
+                          required={required}
+                          maxLength={key === "photoUrl" ? 2048 : undefined}
+                          placeholder={key === "photoUrl" ? "https://... or /images/..." : ""}
+                        />
+                      )}
+                    </label>
                   ))}
                 </div>
-              )}
-            </div>
-            <div className="admin-results-builder">
-              <div className="admin-exam-heading">
-                <div>
-                  <strong>Results &amp; marksheets (Statement of Marks)</strong>
-                  <span>Add each semester and its subject marks; totals update automatically on the student&apos;s marksheet.</span>
+
+                <div className="admin-photo-upload">
+                  <label className="admin-field">
+                    <span>Upload student photo (JPG, PNG or WebP; max 2 MB)</span>
+                    <input
+                      ref={photoInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0] ?? null;
+                        if (file && file.size > 2 * 1024 * 1024) {
+                          setError("Student photo must be 2 MB or smaller.");
+                          event.target.value = "";
+                          setPhotoFile(null);
+                          return;
+                        }
+                        setError("");
+                        setPhotoFile(file);
+                      }}
+                    />
+                  </label>
+                  {photoPreviewUrl && (
+                    <img
+                      className="admin-photo-preview"
+                      src={photoPreviewUrl}
+                      alt="Student photo preview"
+                      onError={() => setPhotoPreviewUrl("")}
+                    />
+                  )}
                 </div>
-                <button type="button" className="admin-secondary-button" onClick={addResultSemester}>
-                  <Plus size={14} /> Add semester
-                </button>
-              </div>
-              {form.results.length === 0 ? (
-                <p className="admin-exam-empty">No semester results added yet. Click &ldquo;Add semester&rdquo; to publish marks.</p>
-              ) : (
-                <div className="admin-result-semesters">
-                  {form.results.map((entry, semIndex) => {
-                    const totals = computeSemesterTotals(entry.subjects);
-                    return (
-                      <div className="admin-result-semester-card" key={`result-sem-${semIndex}`}>
-                        <div className="admin-result-semester-header admin-result-with-year">
-                          <label className="admin-field">
-                            <span>Year</span>
-                            <select
-                              value={entry.year || ""}
-                              onChange={(event) => updateResultSemester(semIndex, "year", event.target.value)}
-                            >
-                              <option value="">Select year</option>
-                              {getYearSelectOptions(entry.year).map((option) => (
-                                <option key={option} value={option}>{option}</option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="admin-field">
-                            <span>Semester *</span>
-                            <select
-                              value={entry.semester}
-                              required
-                              onChange={(event) => updateResultSemester(semIndex, "semester", event.target.value)}
-                            >
-                              <option value="">Select semester</option>
-                              {getSemesterSelectOptions(entry.semester).map((option) => (
-                                <option key={option} value={option}>
-                                  {/^\d+$/.test(option) ? `Semester ${option}` : option}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="admin-field">
-                            <span>Academic session</span>
-                            <input
-                              type="text"
-                              value={entry.academicSession}
-                              maxLength={40}
-                              placeholder="e.g. 2018-2021"
-                              onChange={(event) => updateResultSemester(semIndex, "academicSession", event.target.value)}
-                            />
-                          </label>
-                          <div className="admin-result-semester-actions">
-                            {(form.admitCards[0]?.papers?.length > 0 || form.examSchedule.length > 0) && (
+
+                <div className="admin-access-controls">
+                  <div className="admin-exam-heading">
+                    <div>
+                      <strong>Portal document access</strong>
+                      <span>Control which documents this student can view and download from their dashboard.</span>
+                    </div>
+                  </div>
+                  <div className="admin-access-toggles">
+                    {[
+                      ["idCard", "ID Card"],
+                      ["admitCard", "Admit Card"],
+                      ["results", "Results / Marksheets"],
+                    ].map(([key, label]) => (
+                      <label className="admin-toggle-pill" key={key}>
+                        <input
+                          type="checkbox"
+                          checked={form.documentAccess?.[key] !== false}
+                          onChange={() => toggleDocumentAccess(key)}
+                        />
+                        <span>{label}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="admin-exam-schedule">
+                  <div className="admin-exam-heading">
+                    <div>
+                      <strong>Admit cards (Year / Semester wise exam schedule)</strong>
+                      <span>Add year/semester-wise admit cards so students can download each admit card separately.</span>
+                    </div>
+                    <button type="button" className="admin-secondary-button" onClick={addAdmitCardEntry}>
+                      <Plus size={14} /> Add year / semester admit card
+                    </button>
+                  </div>
+                  {form.admitCards.length === 0 ? (
+                    <p className="admin-exam-empty">No admit cards added yet. Click &ldquo;Add year / semester admit card&rdquo; to publish exam papers.</p>
+                  ) : (
+                    <div className="admin-result-semesters">
+                      {form.admitCards.map((entry, cardIndex) => (
+                        <div className="admin-result-semester-card" key={`admit-card-${cardIndex}`}>
+                          <div className="admin-admit-card-header">
+                            <label className="admin-field">
+                              <span>Year</span>
+                              <select
+                                value={entry.year}
+                                onChange={(event) => updateAdmitCardField(cardIndex, "year", event.target.value)}
+                              >
+                                <option value="">Select year</option>
+                                {getYearSelectOptions(entry.year).map((option) => (
+                                  <option key={option} value={option}>{option}</option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="admin-field">
+                              <span>Semester</span>
+                              <select
+                                value={entry.semester}
+                                onChange={(event) => updateAdmitCardField(cardIndex, "semester", event.target.value)}
+                              >
+                                <option value="">Select semester</option>
+                                {getSemesterSelectOptions(entry.semester).map((option) => (
+                                  <option key={option} value={option}>
+                                    {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                            <label className="admin-field">
+                              <span>Academic session</span>
+                              <input
+                                type="text"
+                                value={entry.academicSession}
+                                maxLength={40}
+                                placeholder="e.g. 2018-2021"
+                                onChange={(event) => updateAdmitCardField(cardIndex, "academicSession", event.target.value)}
+                              />
+                            </label>
+                            <div className="admin-result-semester-actions">
                               <button
                                 type="button"
                                 className="admin-secondary-button"
-                                onClick={() => copySubjectsFromExamSchedule(semIndex)}
+                                onClick={() => addAdmitCardPaper(cardIndex)}
                               >
-                                <Copy size={13} /> Copy from admit card
+                                <Plus size={13} /> Add paper
                               </button>
-                            )}
-                            <button
-                              type="button"
-                              className="admin-secondary-button"
-                              onClick={() => addResultSubject(semIndex)}
-                            >
-                              <Plus size={13} /> Add subject
-                            </button>
-                            <button
-                              type="button"
-                              className="admin-exam-remove"
-                              aria-label={`Remove semester ${entry.semester || semIndex + 1}`}
-                              onClick={() => removeResultSemester(semIndex)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                              <button
+                                type="button"
+                                className="admin-exam-remove"
+                                aria-label={`Remove admit card ${cardIndex + 1}`}
+                                onClick={() => removeAdmitCardEntry(cardIndex)}
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
                           </div>
-                        </div>
-
-                        {entry.subjects.length === 0 ? (
-                          <p className="admin-exam-empty">No subjects in this semester yet.</p>
-                        ) : (
-                          <div className="admin-marks-list">
-                            {entry.subjects.map((subject, subIndex) => {
-                              const th = subject.theoryObtained === "" || subject.theoryObtained === null ? null : Number(subject.theoryObtained);
-                              const pr = subject.practicalObtained === "" || subject.practicalObtained === null ? null : Number(subject.practicalObtained);
-                              const rowTotal =
-                                th === null && pr === null
-                                  ? "N/A"
-                                  : (Number.isFinite(th) ? th : 0) + (Number.isFinite(pr) ? pr : 0);
-                              return (
-                                <div className="admin-marks-row" key={`sub-${semIndex}-${subIndex}`}>
+                          {entry.papers.length === 0 ? (
+                            <p className="admin-exam-empty">No exam papers in this admit card yet.</p>
+                          ) : (
+                            <div className="admin-exam-list">
+                              {entry.papers.map((paper, paperIndex) => (
+                                <div className="admin-exam-row" key={`admit-${cardIndex}-paper-${paperIndex}`}>
                                   <label className="admin-field">
-                                    <span>Code</span>
+                                    <span>Subject code</span>
                                     <input
                                       type="text"
-                                      value={subject.subjectCode}
+                                      value={paper.subjectCode}
                                       maxLength={32}
-                                      placeholder="BCA101"
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "subjectCode", event.target.value)}
+                                      onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectCode", event.target.value)}
                                     />
                                   </label>
                                   <label className="admin-field">
                                     <span>Subject name *</span>
                                     <input
                                       type="text"
-                                      value={subject.subjectName}
+                                      value={paper.subjectName}
                                       maxLength={120}
                                       required
-                                      placeholder="Computer Programming"
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "subjectName", event.target.value)}
+                                      onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "subjectName", event.target.value)}
                                     />
                                   </label>
                                   <label className="admin-field">
-                                    <span>Th. Max</span>
+                                    <span>Exam date *</span>
                                     <input
-                                      type="number"
-                                      min="0"
-                                      max="1000"
-                                      step="any"
-                                      value={subject.theoryMax}
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "theoryMax", event.target.value)}
+                                      type="date"
+                                      value={paper.examDate}
+                                      required
+                                      onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "examDate", event.target.value)}
                                     />
                                   </label>
                                   <label className="admin-field">
-                                    <span>Th. Obt.</span>
+                                    <span>Timing *</span>
                                     <input
-                                      type="number"
-                                      min="0"
-                                      max="1000"
-                                      step="any"
-                                      value={subject.theoryObtained}
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "theoryObtained", event.target.value)}
+                                      type="text"
+                                      value={paper.timing}
+                                      maxLength={60}
+                                      placeholder="10:00 AM — 12:00 PM"
+                                      required
+                                      onChange={(event) => updateAdmitCardPaper(cardIndex, paperIndex, "timing", event.target.value)}
                                     />
                                   </label>
-                                  <label className="admin-field">
-                                    <span>Pr. Max</span>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max="1000"
-                                      step="any"
-                                      value={subject.practicalMax}
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "practicalMax", event.target.value)}
-                                    />
-                                  </label>
-                                  <label className="admin-field">
-                                    <span>Pr. Obt.</span>
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max="1000"
-                                      step="any"
-                                      value={subject.practicalObtained}
-                                      onChange={(event) => updateResultSubject(semIndex, subIndex, "practicalObtained", event.target.value)}
-                                    />
-                                  </label>
-                                  <div className="admin-marks-total" aria-label="Subject total">
-                                    <span>Total</span>
-                                    <strong>{rowTotal}</strong>
-                                  </div>
                                   <button
                                     type="button"
                                     className="admin-exam-remove"
-                                    aria-label={`Remove subject ${subIndex + 1}`}
-                                    onClick={() => removeResultSubject(semIndex, subIndex)}
+                                    aria-label={`Remove paper ${paperIndex + 1}`}
+                                    onClick={() => removeAdmitCardPaper(cardIndex, paperIndex)}
                                   >
                                     <X size={15} />
                                   </button>
                                 </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                        <div className="admin-result-totals-bar">
-                          <span>Theory: <strong>{totals.theoryObtained} / {totals.theoryMax}</strong></span>
-                          <span>Practical: <strong>{totals.practicalObtained} / {totals.practicalMax}</strong></span>
-                          <span className="admin-grand-total-pill">Grand Total: <strong>{totals.total}</strong></span>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    );
-                  })}
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="admin-results-builder">
+                  <div className="admin-exam-heading">
+                    <div>
+                      <strong>Results &amp; marksheets (Statement of Marks)</strong>
+                      <span>Add each semester and its subject marks; totals update automatically on the student&apos;s marksheet.</span>
+                    </div>
+                    <button type="button" className="admin-secondary-button" onClick={addResultSemester}>
+                      <Plus size={14} /> Add semester
+                    </button>
+                  </div>
+                  {form.results.length === 0 ? (
+                    <p className="admin-exam-empty">No semester results added yet. Click &ldquo;Add semester&rdquo; to publish marks.</p>
+                  ) : (
+                    <div className="admin-result-semesters">
+                      {form.results.map((entry, semIndex) => {
+                        const totals = computeSemesterTotals(entry.subjects);
+                        return (
+                          <div className="admin-result-semester-card" key={`result-sem-${semIndex}`}>
+                            <div className="admin-result-semester-header admin-result-with-year">
+                              <label className="admin-field">
+                                <span>Year</span>
+                                <select
+                                  value={entry.year || ""}
+                                  onChange={(event) => updateResultSemester(semIndex, "year", event.target.value)}
+                                >
+                                  <option value="">Select year</option>
+                                  {getYearSelectOptions(entry.year).map((option) => (
+                                    <option key={option} value={option}>{option}</option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="admin-field">
+                                <span>Semester *</span>
+                                <select
+                                  value={entry.semester}
+                                  required
+                                  onChange={(event) => updateResultSemester(semIndex, "semester", event.target.value)}
+                                >
+                                  <option value="">Select semester</option>
+                                  {getSemesterSelectOptions(entry.semester).map((option) => (
+                                    <option key={option} value={option}>
+                                      {/^\d+$/.test(option) ? `Semester ${option}` : option}
+                                    </option>
+                                  ))}
+                                </select>
+                              </label>
+                              <label className="admin-field">
+                                <span>Academic session</span>
+                                <input
+                                  type="text"
+                                  value={entry.academicSession}
+                                  maxLength={40}
+                                  placeholder="e.g. 2018-2021"
+                                  onChange={(event) => updateResultSemester(semIndex, "academicSession", event.target.value)}
+                                />
+                              </label>
+                              <div className="admin-result-semester-actions">
+                                {(form.admitCards[0]?.papers?.length > 0 || form.examSchedule.length > 0) && (
+                                  <button
+                                    type="button"
+                                    className="admin-secondary-button"
+                                    onClick={() => copySubjectsFromExamSchedule(semIndex)}
+                                  >
+                                    <Copy size={13} /> Copy from admit card
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className="admin-secondary-button"
+                                  onClick={() => addResultSubject(semIndex)}
+                                >
+                                  <Plus size={13} /> Add subject
+                                </button>
+                                <button
+                                  type="button"
+                                  className="admin-exam-remove"
+                                  aria-label={`Remove semester ${entry.semester || semIndex + 1}`}
+                                  onClick={() => removeResultSemester(semIndex)}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+
+                            {entry.subjects.length === 0 ? (
+                              <p className="admin-exam-empty">No subjects in this semester yet.</p>
+                            ) : (
+                              <div className="admin-marks-list">
+                                {entry.subjects.map((subject, subIndex) => {
+                                  const th = subject.theoryObtained === "" || subject.theoryObtained === null ? null : Number(subject.theoryObtained);
+                                  const pr = subject.practicalObtained === "" || subject.practicalObtained === null ? null : Number(subject.practicalObtained);
+                                  const rowTotal =
+                                    th === null && pr === null
+                                      ? "N/A"
+                                      : (Number.isFinite(th) ? th : 0) + (Number.isFinite(pr) ? pr : 0);
+                                  return (
+                                    <div className="admin-marks-row" key={`sub-${semIndex}-${subIndex}`}>
+                                      <label className="admin-field">
+                                        <span>Code</span>
+                                        <input
+                                          type="text"
+                                          value={subject.subjectCode}
+                                          maxLength={32}
+                                          placeholder="BCA101"
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "subjectCode", event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="admin-field">
+                                        <span>Subject name *</span>
+                                        <input
+                                          type="text"
+                                          value={subject.subjectName}
+                                          maxLength={120}
+                                          required
+                                          placeholder="Computer Programming"
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "subjectName", event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="admin-field">
+                                        <span>Th. Max</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          max="1000"
+                                          step="any"
+                                          value={subject.theoryMax}
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "theoryMax", event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="admin-field">
+                                        <span>Th. Obt.</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          max="1000"
+                                          step="any"
+                                          value={subject.theoryObtained}
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "theoryObtained", event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="admin-field">
+                                        <span>Pr. Max</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          max="1000"
+                                          step="any"
+                                          value={subject.practicalMax}
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "practicalMax", event.target.value)}
+                                        />
+                                      </label>
+                                      <label className="admin-field">
+                                        <span>Pr. Obt.</span>
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          max="1000"
+                                          step="any"
+                                          value={subject.practicalObtained}
+                                          onChange={(event) => updateResultSubject(semIndex, subIndex, "practicalObtained", event.target.value)}
+                                        />
+                                      </label>
+                                      <div className="admin-marks-total" aria-label="Subject total">
+                                        <span>Total</span>
+                                        <strong>{rowTotal}</strong>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        className="admin-exam-remove"
+                                        aria-label={`Remove subject ${subIndex + 1}`}
+                                        onClick={() => removeResultSubject(semIndex, subIndex)}
+                                      >
+                                        <X size={15} />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <div className="admin-result-totals-bar">
+                              <span>Theory: <strong>{totals.theoryObtained} / {totals.theoryMax}</strong></span>
+                              <span>Practical: <strong>{totals.practicalObtained} / {totals.practicalMax}</strong></span>
+                              <span className="admin-grand-total-pill">Grand Total: <strong>{totals.total}</strong></span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <p className="admin-form-help">
+                  Initial password defaults to the student&apos;s birth year (YYYY) when Date of birth is provided; otherwise a random temporary password is generated. You can change any student&apos;s password directly (min 4 characters) from the Students table.
+                </p>
+                <div className="admin-form-submit-bar">
+                  <button className="admin-primary-button" type="submit" disabled={saving}>
+                    <Plus size={16} /> {saving ? "Saving..." : editingId ? "Save changes" : "Add student"}
+                  </button>
+                  <button type="button" className="admin-secondary-button" onClick={() => selectTab("students")}>
+                    Back to students
+                  </button>
+                </div>
+              </form>
+            </section>
+          )}
+
+          {activeTab === "import" && (
+            <section className="admin-card" aria-labelledby="student-import-title">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">BULK IMPORT</span>
+                  <h2 id="student-import-title">Import an enrolled-student CSV</h2>
+                </div>
+              </div>
+              <p className="admin-import-desc">
+                Required columns: <code>enrollmentNo, fullName, email, course, stream</code>. Optional columns:
+                {" "}fatherName, motherName, rollNo, academicSession, year, semester, address, location, phone, dateOfBirth, gender, category, photoUrl.
+                Up to 100 rows per file; admit cards and marksheets can be managed from each student&apos;s Edit form.
+              </p>
+              <form className="admin-import-form" onSubmit={importStudents}>
+                <label>
+                  <span>Student roster CSV</span>
+                  <input
+                    type="file"
+                    accept=".csv,text/csv"
+                    required
+                    onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
+                  />
+                </label>
+                <button className="admin-primary-button" type="submit" disabled={!csvFile || importing}>
+                  {importing ? "Importing..." : "Import students"}
+                </button>
+              </form>
+              {importErrors.length > 0 && (
+                <ul className="admin-import-errors" role="alert">
+                  {importErrors.map((item) => <li key={`${item.row}-${item.message}`}>Row {item.row}: {item.message}</li>)}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {activeTab === "inquiries" && (
+            <section className="admin-card">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">HOMEPAGE LEADS</span>
+                  <h2>Inquiries ({inquiries.length})</h2>
+                </div>
+              </div>
+              {inquiries.length === 0 ? (
+                <p className="admin-empty-state">No enquiries submitted yet.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-student-table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>Program</th>
+                        <th>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {inquiries.map((item) => (
+                        <tr key={item.id}>
+                          <td><strong>{item.name}</strong></td>
+                          <td>{item.email}</td>
+                          <td>{item.phone}</td>
+                          <td><span className="admin-tag">{item.program}</span></td>
+                          <td>{formatDateTime(item.createdAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
-            </div>
-            <p className="admin-form-help">
-              Initial password defaults to the student&apos;s birth year (YYYY) when Date of birth is provided; otherwise a random temporary password is generated. After sign-in, students can set a password of at least 4 characters.
-            </p>
-            <button className="admin-primary-button" type="submit" disabled={saving}>
-              <Plus size={16} /> {saving ? "Saving..." : editingId ? "Save changes" : "Add student"}
-            </button>
-          </form>
-        </section>
-
-        <section className="admin-import-card" aria-labelledby="student-import-title">
-          <div className="admin-card-heading">
-            <div>
-              <span className="admin-section-kicker">BULK IMPORT</span>
-              <h2 id="student-import-title">Import an enrolled-student CSV</h2>
-            </div>
-          </div>
-          <p>
-            Required columns: <code>enrollmentNo, fullName, email, course, stream</code>. Optional columns:
-            {" "}fatherName, motherName, rollNo, academicSession, year, semester, address, location, phone, dateOfBirth, gender, category, photoUrl.
-            Exam schedules can be added after importing, from each student's edit form. Up to 100 rows per file; each student receives a unique temporary password.
-          </p>
-          <form className="admin-import-form" onSubmit={importStudents}>
-            <label>
-              <span>Student roster CSV</span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                required
-                onChange={(event) => setCsvFile(event.target.files?.[0] ?? null)}
-              />
-            </label>
-            <button className="admin-primary-button" type="submit" disabled={!csvFile || importing}>
-              {importing ? "Importing..." : "Import students"}
-            </button>
-          </form>
-          {importErrors.length > 0 && (
-            <ul className="admin-import-errors" role="alert">
-              {importErrors.map((item) => <li key={`${item.row}-${item.message}`}>Row {item.row}: {item.message}</li>)}
-            </ul>
-          )}
-        </section>
-
-        <section className="admin-list-card" aria-labelledby="student-list-title">
-          <div className="admin-card-heading">
-            <div>
-              <span className="admin-section-kicker">DATABASE RECORDS</span>
-              <h2 id="student-list-title">Students</h2>
-            </div>
-            <form className="admin-search" onSubmit={submitSearch}>
-              <Search size={16} aria-hidden="true" />
-              <input
-                type="search"
-                value={searchInput}
-                onChange={(event) => setSearchInput(event.target.value)}
-                maxLength={100}
-                placeholder="Search name, email or enrollment"
-                aria-label="Search students"
-              />
-              <button type="submit">Search</button>
-            </form>
-          </div>
-
-          {loading ? (
-            <p className="admin-empty-state" role="status">Loading student records...</p>
-          ) : students.length === 0 ? (
-            <p className="admin-empty-state">No student records found. Add the first student above.</p>
-          ) : (
-            <div className="admin-table-wrap">
-              <table className="admin-student-table">
-                <thead>
-                  <tr>
-                    <th>Student</th>
-                    <th>Enrollment</th>
-                    <th>Course / Stream</th>
-                    <th>Status</th>
-                    <th>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {students.map((student) => (
-                    <tr key={student.id}>
-                      <td>
-                        <strong>{student.fullName}</strong>
-                        <span>{student.email}</span>
-                      </td>
-                      <td>{student.enrollmentNo}</td>
-                      <td>
-                        <strong>{student.course}</strong>
-                        <span>{student.stream}</span>
-                      </td>
-                      <td>
-                        <span className={`admin-status-pill ${student.status}`}>
-                          {student.status}
-                        </span>
-                        {student.passwordResetRequired && <span className="admin-reset-needed">Password change required</span>}
-                      </td>
-                      <td>
-                        <div className="admin-row-actions">
-                          <button type="button" onClick={() => startEdit(student)}>Edit</button>
-                          <button
-                            type="button"
-                            onClick={() => openResetPasswordModal(student)}
-                            disabled={busyStudentId === student.id}
-                          >
-                            Reset password
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => changeStudentStatus(student)}
-                            disabled={busyStudentId === student.id}
-                          >
-                            {busyStudentId === student.id
-                              ? "Saving..."
-                              : student.status === "active" ? "Suspend" : "Activate"}
-                          </button>
-                          <button
-                            type="button"
-                            className="admin-delete-button"
-                            onClick={() => deleteStudent(student)}
-                            disabled={busyStudentId === student.id}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            </section>
           )}
 
-          <div className="admin-pagination">
-            <span>Page {page} of {pages}</span>
-            <div>
-              <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>
-                Previous
-              </button>
-              <button type="button" disabled={page >= pages || loading} onClick={() => setPage((value) => value + 1)}>
-                Next
-              </button>
-            </div>
-          </div>
-        </section>
+          {activeTab === "admissions" && (
+            <section className="admin-card">
+              <div className="admin-card-heading">
+                <div>
+                  <span className="admin-section-kicker">ONLINE ADMISSIONS</span>
+                  <h2>Applications ({applications.length})</h2>
+                </div>
+              </div>
+              {applications.length === 0 ? (
+                <p className="admin-empty-state">No admission applications submitted yet.</p>
+              ) : (
+                <div className="admin-table-wrap">
+                  <table className="admin-student-table">
+                    <thead>
+                      <tr>
+                        <th>Candidate</th>
+                        <th>Contact</th>
+                        <th>Program</th>
+                        <th>Mode / Hostel</th>
+                        <th>Location</th>
+                        <th>Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {applications.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.candidateName}</strong>
+                            <span>{item.fatherName ? `S/D of ${item.fatherName}` : item.year}</span>
+                          </td>
+                          <td>
+                            <strong>{item.email}</strong>
+                            <span>{item.contactNumber || "—"}</span>
+                          </td>
+                          <td>
+                            <strong>{item.course} ({item.courseType})</strong>
+                            <span>{item.faculty} · {item.stream}</span>
+                          </td>
+                          <td>
+                            <strong>{item.studyMode}</strong>
+                            <span>Hostel: {item.hostelFacility}</span>
+                          </td>
+                          <td>{item.location || "—"}</td>
+                          <td>{formatDateTime(item.createdAt)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+        </main>
       </div>
 
       {passwordModalStudent && (
@@ -1521,7 +1993,7 @@ function AdminDashboard() {
           </section>
         </div>
       )}
-    </main>
+    </div>
   );
 }
 

@@ -859,6 +859,123 @@ app.post(
   },
 );
 
+app.get("/api/admin/overview", requireAdminSession, async (_request, response, next) => {
+  try {
+    const [
+      totalStudents,
+      activeStudents,
+      suspendedStudents,
+      studentsWithAdmitCards,
+      studentsWithResults,
+      totalInquiries,
+      totalApplications,
+      recentStudents,
+    ] = await Promise.all([
+      Student.countDocuments(),
+      Student.countDocuments({ status: "active" }),
+      Student.countDocuments({ status: "suspended" }),
+      Student.countDocuments({
+        $or: [
+          { "admitCards.0": { $exists: true } },
+          { "examSchedule.0": { $exists: true } },
+        ],
+      }),
+      Student.countDocuments({ "results.0": { $exists: true } }),
+      Inquiry.countDocuments(),
+      AdmissionApplication.countDocuments(),
+      Student.find({})
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(6),
+    ]);
+
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      stats: {
+        totalStudents,
+        activeStudents,
+        suspendedStudents,
+        studentsWithAdmitCards,
+        studentsWithResults,
+        totalInquiries,
+        totalApplications,
+      },
+      recentStudents: recentStudents.map(serializeStudent),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/inquiries", requireAdminSession, async (_request, response, next) => {
+  try {
+    const inquiries = await Inquiry.find({})
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(100)
+      .lean();
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      inquiries: inquiries.map((item) => ({
+        id: item._id.toString(),
+        name: item.name,
+        email: item.email,
+        phone: item.phone,
+        program: item.program,
+        createdAt: item.createdAt,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/admin/applications", requireAdminSession, async (_request, response, next) => {
+  try {
+    const applications = await AdmissionApplication.find(
+      {},
+      {
+        candidateName: 1,
+        fatherName: 1,
+        email: 1,
+        contactNumber: 1,
+        courseType: 1,
+        faculty: 1,
+        course: 1,
+        stream: 1,
+        studyMode: 1,
+        hostelFacility: 1,
+        city: 1,
+        state: 1,
+        year: 1,
+        createdAt: 1,
+      },
+    )
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(100)
+      .lean();
+    response.setHeader("Cache-Control", "no-store");
+    return response.json({
+      applications: applications.map((item) => ({
+        id: item._id.toString(),
+        candidateName: item.candidateName,
+        fatherName: item.fatherName || "",
+        email: item.email,
+        contactNumber: item.contactNumber || "",
+        courseType: item.courseType,
+        faculty: item.faculty,
+        course: item.course,
+        stream: item.stream,
+        studyMode: item.studyMode,
+        hostelFacility: item.hostelFacility,
+        location: [item.city, item.state].filter(Boolean).join(", "),
+        year: item.year || "",
+        createdAt: item.createdAt,
+      })),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 app.get("/api/admin/students", requireAdminSession, async (request, response, next) => {
   const search = typeof request.query.search === "string" ? request.query.search.trim() : "";
   const page = request.query.page === undefined ? 1 : Number(request.query.page);
