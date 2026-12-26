@@ -7,7 +7,15 @@ const portalSettingsSchema = new mongoose.Schema(
       type: Buffer,
       select: false,
       validate: {
-        validator: (value) => !value || value.length <= 2 * 1024 * 1024,
+        validator: (value) => {
+          if (!value) return true;
+          const size = Buffer.isBuffer(value)
+            ? value.length
+            : typeof value.length === "function"
+              ? value.length()
+              : value.buffer?.byteLength ?? value.byteLength ?? 0;
+          return size <= 2 * 1024 * 1024;
+        },
         message: "ID card seal image must be 2 MB or smaller.",
       },
     },

@@ -103,7 +103,10 @@ const applicationUploadFields = [
   ...qualificationNames.map((_name, index) => ({ name: `qualificationDoc${index}`, maxCount: 1 })),
 ];
 function filterUploadedFile(_request, file, callback) {
-  const acceptedTypes = file.fieldname === "photo" ? allowedImageTypes : allowedDocumentTypes;
+  const acceptedTypes =
+    file.fieldname === "photo" || file.fieldname === "seal"
+      ? allowedImageTypes
+      : allowedDocumentTypes;
   if (acceptedTypes.has(file.mimetype)) return callback(null, true);
   const error = new Error(file.fieldname === "photo"
     ? "Choose a JPG, PNG, or WebP photo."
@@ -915,6 +918,9 @@ app.post(
       if (!request.file || !isValidStudentPhoto(request.file)) {
         return response.status(400).json({ message: "Upload a valid JPG, PNG, or WebP seal image (max 2 MB)." });
       }
+      if (request.file.buffer.length > 2 * 1024 * 1024) {
+        return response.status(413).json({ message: "ID card seal image must be 2 MB or smaller." });
+      }
       const settings = await PortalSettings.findByIdAndUpdate(
         "default",
         {
@@ -923,7 +929,7 @@ app.post(
             idCardSealContentType: request.file.mimetype,
           },
         },
-        { upsert: true, new: true, runValidators: true },
+        { upsert: true, returnDocument: "after", runValidators: false },
       );
       const version = settings.updatedAt ? new Date(settings.updatedAt).getTime() : Date.now();
       response.setHeader("Cache-Control", "no-store");

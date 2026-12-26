@@ -1096,6 +1096,7 @@
   width: 112px;
   height: 112px;
   object-fit: contain;
+  mix-blend-mode: multiply;
 }
 
 .admin-seal-empty {

@@ -275,8 +275,12 @@
 }
 
 .student-id-seal-img {
+  width: 12.6cqw;
+  height: 12.6cqw;
+  bottom: -0.6cqw;
   object-fit: contain;
-  opacity: 0.9;
+  mix-blend-mode: multiply;
+  opacity: 0.94;
   transform: translateX(-50%);
 }
 
