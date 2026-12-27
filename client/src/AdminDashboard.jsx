@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import StudentIdCard from "./StudentIdCard.jsx";
 import StudentAdmitCard from "./StudentAdmitCard.jsx";
+import StudentResults from "./StudentResults.jsx";
 import "./AdminDashboard.css";
 
 const defaultDocumentAccess = {
@@ -205,6 +206,7 @@ function AdminDashboard() {
 
   const [previewIdCardStudent, setPreviewIdCardStudent] = useState(null);
   const [previewAdmitCardStudent, setPreviewAdmitCardStudent] = useState(null);
+  const [previewResultStudent, setPreviewResultStudent] = useState(null);
 
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -780,16 +782,20 @@ function AdminDashboard() {
   }
 
   useEffect(() => {
-    if (!previewAdmitCardStudent) return undefined;
+    if (!previewAdmitCardStudent && !previewResultStudent) return undefined;
     function handleKeyDown(event) {
-      if (event.key === "Escape") setPreviewAdmitCardStudent(null);
+      if (event.key === "Escape") {
+        setPreviewAdmitCardStudent(null);
+        setPreviewResultStudent(null);
+      }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [previewAdmitCardStudent]);
+  }, [previewAdmitCardStudent, previewResultStudent]);
 
   function openIdCardPreview(student) {
     setPreviewAdmitCardStudent(null);
+    setPreviewResultStudent(null);
     setPreviewIdCardStudent({
       ...student,
       photoUrl: student.photoPath || student.photoUrl || "",
@@ -799,7 +805,14 @@ function AdminDashboard() {
 
   function openAdmitCardPreview(student) {
     setPreviewIdCardStudent(null);
+    setPreviewResultStudent(null);
     setPreviewAdmitCardStudent(student);
+  }
+
+  function openResultPreview(student) {
+    setPreviewIdCardStudent(null);
+    setPreviewAdmitCardStudent(null);
+    setPreviewResultStudent(student);
   }
 
   function openResetPasswordModal(student) {
@@ -1191,58 +1204,53 @@ function AdminDashboard() {
                   {overview.recentStudents.length === 0 ? (
                     <p className="admin-empty-state">No students added yet. Click &ldquo;Add Student&rdquo; to create your first record.</p>
                   ) : (
-                    <div className="admin-table-wrap">
-                      <table className="admin-student-table">
-                        <thead>
-                          <tr>
-                            <th>Student</th>
-                            <th>Enrollment</th>
-                            <th>Year / Sem</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {overview.recentStudents.map((student) => (
-                            <tr key={student.id}>
-                              <td>
-                                <div className="admin-student-cell">
-                                  <span className="admin-row-avatar">
-                                    {getInitials(student.fullName)}
-                                    {(student.photoPath || student.photoUrl) && (
-                                      <img
-                                        src={student.photoPath || student.photoUrl}
-                                        alt=""
-                                        onError={(e) => e.currentTarget.remove()}
-                                      />
-                                    )}
-                                  </span>
-                                  <div>
-                                    <strong>{student.fullName}</strong>
-                                    <span>{student.email}</span>
-                                  </div>
-                                </div>
-                              </td>
-                              <td><code className="admin-code">{student.enrollmentNo}</code></td>
-                              <td>
-                                <strong>{student.year || "—"}</strong>
-                                <span>{student.semester ? `Semester ${student.semester}` : "—"}</span>
-                              </td>
-                              <td>
-                                <span className={`admin-status-pill ${student.status}`}>{student.status}</span>
-                              </td>
-                              <td>
-                                <div className="admin-row-actions">
-                                  <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
-                                  <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
-                                  <button type="button" onClick={() => startEdit(student)}>Edit</button>
-                                  <button type="button" onClick={() => openResetPasswordModal(student)}>Password</button>
-                                </div>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="admin-entity-grid is-compact">
+                      {overview.recentStudents.map((student) => (
+                        <article className="admin-entity-card" key={student.id}>
+                          <div className="admin-entity-head">
+                            <div className="admin-student-cell">
+                              <span className="admin-row-avatar is-lg">
+                                {getInitials(student.fullName)}
+                                {(student.photoPath || student.photoUrl) && (
+                                  <img
+                                    src={student.photoPath || student.photoUrl}
+                                    alt=""
+                                    onError={(e) => e.currentTarget.remove()}
+                                  />
+                                )}
+                              </span>
+                              <div className="admin-entity-title">
+                                <strong>{student.fullName}</strong>
+                                <span>{student.email}</span>
+                              </div>
+                            </div>
+                            <span className={`admin-status-pill ${student.status}`}>{student.status}</span>
+                          </div>
+
+                          <dl className="admin-entity-meta">
+                            <div>
+                              <dt>Enrollment</dt>
+                              <dd><code className="admin-code">{student.enrollmentNo}</code></dd>
+                            </div>
+                            <div>
+                              <dt>Year / Sem</dt>
+                              <dd>
+                                {[student.year, student.semester ? `Semester ${student.semester}` : ""]
+                                  .filter(Boolean)
+                                  .join(" · ") || "—"}
+                              </dd>
+                            </div>
+                          </dl>
+
+                          <div className="admin-entity-actions">
+                            <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
+                            <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
+                            <button type="button" className="is-accent" onClick={() => openResultPreview(student)}>Result</button>
+                            <button type="button" onClick={() => startEdit(student)}>Edit</button>
+                            <button type="button" onClick={() => openResetPasswordModal(student)}>Password</button>
+                          </div>
+                        </article>
+                      ))}
                     </div>
                   )}
                 </section>
@@ -1322,108 +1330,110 @@ function AdminDashboard() {
               ) : students.length === 0 ? (
                 <p className="admin-empty-state">No student records found. Add the first student to get started.</p>
               ) : (
-                <div className="admin-table-wrap">
-                  <table className="admin-student-table">
-                    <thead>
-                      <tr>
-                        <th>Student</th>
-                        <th>Enrollment</th>
-                        <th>Course / Year</th>
-                        <th>Documents</th>
-                        <th>Status</th>
-                        <th>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {students.map((student) => {
-                        const admitCount = Array.isArray(student.admitCards) && student.admitCards.length > 0
-                          ? student.admitCards.length
-                          : Array.isArray(student.examSchedule) && student.examSchedule.length > 0
-                            ? 1
-                            : 0;
-                        const resultCount = Array.isArray(student.results) ? student.results.length : 0;
-                        return (
-                          <tr key={student.id}>
-                            <td>
-                              <div className="admin-student-cell">
-                                <span className="admin-row-avatar">
-                                  {getInitials(student.fullName)}
-                                  {(student.photoPath || student.photoUrl) && (
-                                    <img
-                                      src={student.photoPath || student.photoUrl}
-                                      alt=""
-                                      onError={(e) => e.currentTarget.remove()}
-                                    />
-                                  )}
-                                </span>
-                                <div>
-                                  <strong>{student.fullName}</strong>
-                                  <span>{student.email}</span>
-                                </div>
-                              </div>
-                            </td>
-                            <td>
-                              <code className="admin-code">{student.enrollmentNo}</code>
-                              <span>Roll: {student.rollNo || "—"}</span>
-                            </td>
-                            <td>
-                              <strong>{student.course}</strong>
-                              <span>
-                                {[student.stream, student.year, student.semester ? `Sem ${student.semester}` : ""]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </span>
-                            </td>
-                            <td>
+                <div className="admin-entity-grid">
+                  {students.map((student) => {
+                    const admitCount = Array.isArray(student.admitCards) && student.admitCards.length > 0
+                      ? student.admitCards.length
+                      : Array.isArray(student.examSchedule) && student.examSchedule.length > 0
+                        ? 1
+                        : 0;
+                    const resultCount = Array.isArray(student.results) ? student.results.length : 0;
+                    return (
+                      <article className="admin-entity-card" key={student.id}>
+                        <div className="admin-entity-head">
+                          <div className="admin-student-cell">
+                            <span className="admin-row-avatar is-lg">
+                              {getInitials(student.fullName)}
+                              {(student.photoPath || student.photoUrl) && (
+                                <img
+                                  src={student.photoPath || student.photoUrl}
+                                  alt=""
+                                  onError={(e) => e.currentTarget.remove()}
+                                />
+                              )}
+                            </span>
+                            <div className="admin-entity-title">
+                              <strong>{student.fullName}</strong>
+                              <span>{student.email}</span>
+                            </div>
+                          </div>
+                          <div className="admin-entity-badges">
+                            <span className={`admin-status-pill ${student.status}`}>
+                              {student.status}
+                            </span>
+                            {student.passwordResetRequired && (
+                              <span className="admin-reset-needed">Password change pending</span>
+                            )}
+                          </div>
+                        </div>
+
+                        <dl className="admin-entity-meta">
+                          <div>
+                            <dt>Enrollment No</dt>
+                            <dd><code className="admin-code">{student.enrollmentNo}</code></dd>
+                          </div>
+                          <div>
+                            <dt>Roll No</dt>
+                            <dd>{student.rollNo || "—"}</dd>
+                          </div>
+                          <div className="is-full">
+                            <dt>Course / Stream</dt>
+                            <dd>
+                              {[student.course, student.stream].filter(Boolean).join(" · ") || "—"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Year / Semester</dt>
+                            <dd>
+                              {[student.year, student.semester ? `Sem ${student.semester}` : ""]
+                                .filter(Boolean)
+                                .join(" · ") || "—"}
+                            </dd>
+                          </div>
+                          <div>
+                            <dt>Documents</dt>
+                            <dd>
                               <div className="admin-doc-chips">
                                 <span className={admitCount > 0 ? "is-on" : ""}>Admit: {admitCount}</span>
                                 <span className={resultCount > 0 ? "is-on" : ""}>Results: {resultCount}</span>
                               </div>
-                            </td>
-                            <td>
-                              <span className={`admin-status-pill ${student.status}`}>
-                                {student.status}
-                              </span>
-                              {student.passwordResetRequired && (
-                                <span className="admin-reset-needed">Password change pending</span>
-                              )}
-                            </td>
-                            <td>
-                              <div className="admin-row-actions">
-                                <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
-                                <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
-                                <button type="button" onClick={() => startEdit(student)}>Edit</button>
-                                <button
-                                  type="button"
-                                  onClick={() => openResetPasswordModal(student)}
-                                  disabled={busyStudentId === student.id}
-                                >
-                                  Reset password
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => changeStudentStatus(student)}
-                                  disabled={busyStudentId === student.id}
-                                >
-                                  {busyStudentId === student.id
-                                    ? "Saving..."
-                                    : student.status === "active" ? "Suspend" : "Activate"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="admin-delete-button"
-                                  onClick={() => deleteStudent(student)}
-                                  disabled={busyStudentId === student.id}
-                                >
-                                  Delete
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                            </dd>
+                          </div>
+                        </dl>
+
+                        <div className="admin-entity-actions">
+                          <button type="button" onClick={() => openIdCardPreview(student)}>ID Card</button>
+                          <button type="button" onClick={() => openAdmitCardPreview(student)}>Admit Card</button>
+                          <button type="button" className="is-accent" onClick={() => openResultPreview(student)}>Result</button>
+                          <button type="button" onClick={() => startEdit(student)}>Edit</button>
+                          <button
+                            type="button"
+                            onClick={() => openResetPasswordModal(student)}
+                            disabled={busyStudentId === student.id}
+                          >
+                            Reset password
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => changeStudentStatus(student)}
+                            disabled={busyStudentId === student.id}
+                          >
+                            {busyStudentId === student.id
+                              ? "Saving..."
+                              : student.status === "active" ? "Suspend" : "Activate"}
+                          </button>
+                          <button
+                            type="button"
+                            className="admin-delete-button"
+                            onClick={() => deleteStudent(student)}
+                            disabled={busyStudentId === student.id}
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               )}
 
@@ -2229,6 +2239,43 @@ function AdminDashboard() {
             </header>
             <div className="admin-preview-modal-body">
               <StudentAdmitCard student={previewAdmitCardStudent} />
+            </div>
+          </section>
+        </div>
+      )}
+
+      {previewResultStudent && (
+        <div
+          className="admin-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setPreviewResultStudent(null);
+          }}
+        >
+          <section
+            className="admin-preview-modal is-wide"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="admin-result-preview-title"
+          >
+            <header>
+              <div>
+                <span className="admin-section-kicker">RESULT / MARKSHEET PREVIEW</span>
+                <h2 id="admin-result-preview-title">
+                  {previewResultStudent.fullName} ({previewResultStudent.enrollmentNo})
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="admin-modal-close"
+                aria-label="Close result preview"
+                onClick={() => setPreviewResultStudent(null)}
+              >
+                <X size={16} />
+              </button>
+            </header>
+            <div className="admin-preview-modal-body">
+              <StudentResults student={previewResultStudent} />
             </div>
           </section>
         </div>

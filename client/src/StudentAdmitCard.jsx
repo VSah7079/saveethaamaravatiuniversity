@@ -100,8 +100,9 @@ function AdmitCardSheet({ student, entry, onBack }) {
   }, [entry.label, student.enrollmentNo]);
 
   useEffect(() => {
+    const previousTitle = document.title;
     return () => {
-      document.title = "Student Dashboard | Saveetha Amaravati University";
+      document.title = previousTitle;
     };
   }, []);
 

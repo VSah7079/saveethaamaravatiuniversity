@@ -104,33 +104,82 @@
   left: 0;
   width: 82.5%;
   height: 28%;
+  display: flex;
+  align-items: flex-start;
+  gap: 1.6%;
+  background: transparent;
+}
+
+.student-id-header-left {
+  flex: 0 0 5.2%;
+  height: 94%;
+  background: #870d0d;
+  border-top-left-radius: 2.6cqw;
+}
+
+.student-id-header-main {
+  flex: 1 1 auto;
+  height: 100%;
+  min-width: 0;
   display: grid;
   grid-template-columns: 17% minmax(0, 1fr);
   align-items: center;
   gap: 2%;
-  padding: 1.5% 3.5%;
-  border-bottom-right-radius: 3.1cqw;
+  padding: 0 2.8% 1.2% 0.75%;
   background: #870d0d;
+  border-radius: 1.4cqw 0 3.3cqw 3.3cqw;
+}
+
+.student-id-crest-panel {
+  align-self: flex-start;
+  height: 87%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 4% 9% 6%;
+  background: #fff;
+  border-radius: 0 0 50% 50% / 0 0 36% 36%;
 }
 
 .student-id-logo {
-  align-self: start;
   width: 100%;
   height: 100%;
-  object-fit: fill;
-  transform: translateX(20%);
+  object-fit: contain;
 }
 
 .student-id-university { min-width: 0; text-align: center; }
 .student-id-university h3 {
-  margin: 0 0 7px;
-  color: #e7b64f;
-  font-family: "Playfair Display", Georgia, serif;
-  font-size: clamp(8px, 3cqw, 29px);
-  font-weight: 700;
-  letter-spacing: .5px;
-  line-height: 1.2;
-  text-shadow: 0 1px 1px rgba(0,0,0,.22);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: 0 0 6px;
+  color: #f0be3e;
+  font-family: "Old English Text MT", "UnifrakturMaguntia", "UnifrakturCook", Georgia, serif;
+  font-size: clamp(11px, 3.6cqw, 35px);
+  font-weight: 400;
+  font-synthesis: none;
+  letter-spacing: 0.3px;
+  line-height: 1.06;
+  text-shadow: 0 1px 1px rgba(0,0,0,.24);
+}
+
+.student-id-title-line {
+  position: relative;
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.student-id-title-line::after {
+  content: "";
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  top: 46%;
+  height: max(1px, 0.2cqw);
+  background: #f0be3e;
+  pointer-events: none;
+  box-shadow: 0 1px 0 rgba(0,0,0,.2);
 }
 
 .student-id-university p {
@@ -222,9 +271,9 @@
   margin: 0;
   overflow-wrap: anywhere;
   color: #963c32;
-  font-size: clamp(7px, 2.1cqw, 20px);
+  font-size: clamp(7px, 2.05cqw, 19.5px);
   font-weight: 800;
-  line-height: 1.55;
+  line-height: 1.38;
 }
 
 .student-id-qr {
@@ -237,6 +286,7 @@
   display: grid;
   place-items: center;
   padding: 4px;
+  border: 1px solid #eceff4;
   background: #fff;
 }
 
@@ -294,7 +344,7 @@
 }
 
 .student-id-signature > span { display: block; border-top: 2px solid #252525; }
-.student-id-signature p { margin: 2px 0 0; font-size: clamp(7px, 1.9cqw, 19px); }
+.student-id-signature p { margin: 2px 0 0; font-size: clamp(7px, 1.9cqw, 19px); white-space: nowrap; }
 
 .student-id-footer {
   position: absolute;
@@ -343,7 +393,7 @@
   .student-id-card { width: 100%; }
 }
 
-@page student-id-card { size: 86mm 54mm; margin: 0; }
+@page student-id-card { size: A4 portrait; margin: 0; }
 
 @media print {
   html:has(.student-id-backdrop),
@@ -351,12 +401,12 @@
   #root:has(.student-id-backdrop),
   .student-dashboard:has(.student-id-backdrop) {
     page: student-id-card;
-    width: 86mm !important;
-    height: 54mm !important;
+    width: 100% !important;
+    height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     background: #fff !important;
   }
 
@@ -365,16 +415,19 @@
   .student-id-toolbar { display: none !important; }
 
   .student-id-backdrop {
-    position: fixed;
-    inset: 0;
+    position: relative;
     display: block;
+    width: 100%;
+    height: 145mm;
     overflow: visible;
     padding: 0;
     background: #fff;
   }
 
   .student-id-dialog {
-    width: 86mm;
+    position: relative;
+    width: 100%;
+    height: 145mm;
     max-height: none;
     overflow: visible;
     margin: 0;
@@ -387,13 +440,71 @@
 
   .student-id-card {
     page: student-id-card;
-    width: 86mm;
-    height: 54mm;
-    aspect-ratio: auto;
-    border: 0;
-    border-radius: 0;
-    box-shadow: none;
+    container-type: normal !important;
+    position: absolute !important;
+    top: 20mm !important;
+    left: 50% !important;
+    width: 960px !important;
+    height: 600px !important;
+    min-width: 960px !important;
+    min-height: 600px !important;
+    aspect-ratio: auto !important;
+    margin: 0 !important;
+    border: 1px solid #d9dfe8 !important;
+    border-radius: 18px !important;
+    box-shadow: 0 8px 24px rgba(17, 29, 48, 0.14) !important;
+    transform: translateX(-50%) scale(0.71) !important;
+    transform-origin: top center !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
+
+  .student-id-header { gap: 13px !important; }
+  .student-id-header-left { border-top-left-radius: 25px !important; }
+  .student-id-header-main {
+    gap: 15px !important;
+    padding: 0 22px 10px 7px !important;
+    border-radius: 13px 0 32px 32px !important;
+  }
+  .student-id-crest-panel {
+    height: 87% !important;
+    overflow: hidden !important;
+    padding: 6px 11px 8px !important;
+    border-radius: 0 0 50% 50% / 0 0 36% 36% !important;
+  }
+  .student-id-logo {
+    width: 100% !important;
+    height: 100% !important;
+    transform: none !important;
+  }
+  .student-id-university h3 {
+    color: #f0be3e !important;
+    font-family: "Old English Text MT", "UnifrakturMaguntia", "UnifrakturCook", Georgia, serif !important;
+    font-size: 35px !important;
+    font-weight: 400 !important;
+    font-synthesis: none !important;
+    letter-spacing: 0.3px !important;
+    line-height: 1.06 !important;
+    margin: 0 0 6px !important;
+  }
+  .student-id-title-line::after {
+    height: 2px !important;
+    top: 46% !important;
+    background: #f0be3e !important;
+  }
+  .student-id-university p { font-size: 14px !important; }
+  .student-id-ribbon { font-size: 29px !important; }
+  .student-id-photo { font-size: 23px !important; }
+  .student-id-row { gap: 42px !important; }
+  .student-id-row dt { font-size: 25px !important; }
+  .student-id-row dd { font-size: 19.5px !important; line-height: 1.38 !important; }
+  .student-id-auth-marks { height: 110px !important; margin-bottom: -14px !important; }
+  .student-id-seal { width: 109px !important; height: 109px !important; bottom: -8px !important; }
+  .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; object-fit: contain !important; }
+  .student-id-sign-svg { width: 182px !important; height: 56px !important; margin-bottom: 2px !important; }
+  .student-id-signature p { font-size: 19px !important; white-space: nowrap !important; }
+  .student-id-footer > span { font-size: 14px !important; gap: 9px !important; }
+  .student-id-footer-contact { gap: 12px !important; }
+  .student-id-footer-item { gap: 5px !important; }
+  .student-id-footer span svg { width: 19px !important; height: 19px !important; }
 }

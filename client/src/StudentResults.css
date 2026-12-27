@@ -183,15 +183,18 @@
   object-fit: contain;
 }
 
-.marksheet-university {
-  margin: 0 0 2px;
-  color: #c80000;
-  font-family: "UnifrakturMaguntia", "Old English Text MT", "Playfair Display", Georgia, serif;
-  font-size: clamp(22px, 4.1vw, 44px);
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: 0.1px;
-  white-space: nowrap;
+.marksheet-university-wrap {
+  margin: 0 0 14px;
+  line-height: 0;
+}
+
+.marksheet-title-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+  object-fit: contain;
 }
 
 .marksheet-tagline {
@@ -568,11 +571,17 @@
     -webkit-print-color-adjust: exact;
   }
 
-  .marksheet-university {
-    font-size: 44px !important;
-    line-height: 1.15 !important;
-    white-space: nowrap !important;
-    color: #c80000 !important;
+  .marksheet-university-wrap {
+    margin: 0 0 14px !important;
+    line-height: 0 !important;
+  }
+
+  .marksheet-title-img {
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    margin: 0 auto !important;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }

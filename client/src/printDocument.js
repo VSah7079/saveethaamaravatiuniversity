@@ -35,7 +35,9 @@ async function waitForAssets(doc) {
   const fontPromises = [];
   if (doc.fonts?.load) {
     fontPromises.push(
+      doc.fonts.load('400 51px "Old English Text MT"').catch(() => undefined),
       doc.fonts.load('400 44px "UnifrakturMaguntia"').catch(() => undefined),
+      doc.fonts.load('700 44px "UnifrakturCook"').catch(() => undefined),
       doc.fonts.load('700 36px "Playfair Display"').catch(() => undefined),
       doc.fonts.load('700 14px "Inter"').catch(() => undefined),
     );
@@ -106,7 +108,7 @@ export async function printElementOnly(
     <style>
       @page {
         size: ${pageSize};
-        margin: ${pageMargin};
+        margin: ${pageMargin} !important;
       }
       html, body {
         margin: 0 !important;

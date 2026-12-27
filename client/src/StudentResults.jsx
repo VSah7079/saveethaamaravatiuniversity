@@ -178,13 +178,16 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
           flex-direction: column !important;
           page: auto !important;
         }
-        .marksheet-university {
-          font-size: 44px !important;
-          line-height: 1.15 !important;
-          white-space: nowrap !important;
-          color: #c80000 !important;
-          font-family: "UnifrakturMaguntia", "Old English Text MT", "Playfair Display", Georgia, serif !important;
-          margin: 0 0 2px !important;
+        .marksheet-university-wrap {
+          margin: 0 0 14px !important;
+          line-height: 0 !important;
+        }
+        .marksheet-title-img {
+          display: block !important;
+          width: 100% !important;
+          max-width: 100% !important;
+          height: auto !important;
+          margin: 0 auto !important;
         }
         .marksheet-watermark {
           top: 82px !important;
@@ -199,8 +202,9 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
   }, [semesterEntry.label, student.enrollmentNo]);
 
   useEffect(() => {
+    const previousTitle = document.title;
     return () => {
-      document.title = "Student Dashboard | Saveetha Amaravati University";
+      document.title = previousTitle;
     };
   }, []);
 
@@ -236,8 +240,13 @@ function StudentMarksheet({ student, semesterEntry, onBack }) {
             alt="Saveetha Amaravati University crest"
             className="marksheet-logo"
           />
-          <h1 className="marksheet-university">Saveetha Amaravati University</h1>
-          <p className="marksheet-tagline">Established under section 2(F) of UGC Act 1956</p>
+          <h1 className="marksheet-university-wrap">
+            <img
+              src="/images/marksheet-title.png"
+              alt="Saveetha Amaravati University — Established under section 2(F) of UGC Act 1956"
+              className="marksheet-title-img"
+            />
+          </h1>
         </header>
 
         <section className="marksheet-meta" aria-label="Student details">

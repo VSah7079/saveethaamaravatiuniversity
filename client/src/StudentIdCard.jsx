@@ -66,20 +66,94 @@ function StudentIdCard({ student, onClose }) {
     const safeEnrollment = getStudentValue(student.enrollmentNo, "student").replace(/[^A-Za-z0-9_-]/g, "_");
     printElementOnly(cardRef.current, {
       title: `ID_Card_${safeEnrollment}`,
-      pageSize: "86mm 54mm",
+      pageSize: "A4 portrait",
       pageMargin: "0",
       extraCss: `
-        html, body { width: 86mm !important; height: 54mm !important; overflow: hidden !important; }
+        html, body {
+          width: 100% !important;
+          height: 145mm !important;
+          margin: 0 !important;
+          padding: 0 !important;
+          background: #fff !important;
+          overflow: visible !important;
+        }
+        body.sau-print-body {
+          position: relative !important;
+          display: block !important;
+        }
         .student-id-card {
-          width: 86mm !important;
-          height: 54mm !important;
+          container-type: normal !important;
+          position: absolute !important;
+          top: 20mm !important;
+          left: 50% !important;
+          width: 960px !important;
+          height: 600px !important;
+          min-width: 960px !important;
+          min-height: 600px !important;
+          max-width: none !important;
           aspect-ratio: auto !important;
           margin: 0 !important;
-          border: 0 !important;
-          border-radius: 0 !important;
-          box-shadow: none !important;
+          border: 1px solid #d9dfe8 !important;
+          border-radius: 18px !important;
+          box-shadow: 0 8px 24px rgba(17, 29, 48, 0.14) !important;
+          background: #fff !important;
+          overflow: hidden !important;
+          transform: translateX(-50%) scale(0.71) !important;
+          transform-origin: top center !important;
           page: auto !important;
         }
+        .student-id-header {
+          gap: 13px !important;
+        }
+        .student-id-header-left {
+          border-top-left-radius: 25px !important;
+        }
+        .student-id-header-main {
+          gap: 15px !important;
+          padding: 0 22px 10px 7px !important;
+          border-radius: 13px 0 32px 32px !important;
+        }
+        .student-id-crest-panel {
+          height: 87% !important;
+          overflow: hidden !important;
+          padding: 6px 11px 8px !important;
+          border-radius: 0 0 50% 50% / 0 0 36% 36% !important;
+        }
+        .student-id-logo {
+          width: 100% !important;
+          height: 100% !important;
+          transform: none !important;
+        }
+        .student-id-university h3 {
+          color: #f0be3e !important;
+          font-family: "Old English Text MT", "UnifrakturMaguntia", "UnifrakturCook", Georgia, serif !important;
+          font-size: 35px !important;
+          font-weight: 400 !important;
+          font-synthesis: none !important;
+          letter-spacing: 0.3px !important;
+          line-height: 1.06 !important;
+          margin: 0 0 6px !important;
+        }
+        .student-id-title-line::after {
+          height: 2px !important;
+          top: 46% !important;
+          background: #f0be3e !important;
+        }
+        .student-id-university p { font-size: 14px !important; }
+        .student-id-ribbon { font-size: 29px !important; }
+        .student-id-photo { font-size: 23px !important; }
+        .student-id-row { gap: 42px !important; }
+        .student-id-row dt { font-size: 25px !important; }
+        .student-id-row dd { font-size: 19.5px !important; line-height: 1.38 !important; }
+        .student-id-signature p { font-size: 19px !important; white-space: nowrap !important; }
+        .student-id-auth-marks { height: 110px !important; margin-bottom: -14px !important; }
+        .student-id-seal { width: 109px !important; height: 109px !important; bottom: -8px !important; }
+        .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; object-fit: contain !important; }
+        .student-id-sign-svg { width: 182px !important; height: 56px !important; margin-bottom: 2px !important; }
+        .student-id-footer > span { font-size: 14px !important; gap: 9px !important; }
+        .student-id-footer-contact { gap: 12px !important; }
+        .student-id-footer-item { gap: 5px !important; }
+        .student-id-footer span svg { width: 19px !important; height: 19px !important; }
       `,
     });
   }, [student.enrollmentNo]);
@@ -115,10 +189,18 @@ function StudentIdCard({ student, onClose }) {
           <div className="student-id-accent" aria-hidden="true" />
 
           <header className="student-id-header">
-            <img className="student-id-logo" src="/images/student-id-crest.png" alt="Saveetha Amaravati University crest" />
-            <div className="student-id-university">
-              <h3>SAVEETHA AMARAVATI<br />UNIVERSITY</h3>
-              <p>Established Under Section 2 (f) of UGC Act, 1956</p>
+            <div className="student-id-header-left" aria-hidden="true" />
+            <div className="student-id-header-main">
+              <div className="student-id-crest-panel">
+                <img className="student-id-logo" src="/images/student-id-crest.png" alt="Saveetha Amaravati University crest" />
+              </div>
+              <div className="student-id-university">
+                <h3>
+                  <span className="student-id-title-line">SAVEETHA AMARAVATI</span>
+                  <span className="student-id-title-line">UNIVERSITY</span>
+                </h3>
+                <p>Established Under Section 2 (f) of UGC Act, 1956</p>
+              </div>
             </div>
           </header>
 
