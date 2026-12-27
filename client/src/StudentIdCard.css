@@ -1,19 +1,19 @@
 .student-id-backdrop {
   position: fixed;
-  z-index: 30;
+  z-index: 60;
   inset: 0;
   display: grid;
   place-items: center;
   overflow: auto;
-  padding: 24px;
+  padding: 16px;
   background: rgba(8, 17, 35, .68);
 }
 
 .student-id-dialog {
-  width: min(1060px, 100%);
-  max-height: calc(100vh - 48px);
+  width: min(1020px, 100%);
+  max-height: calc(100vh - 32px);
   overflow: auto;
-  padding: 18px;
+  padding: 14px 18px 18px;
   border: 1px solid rgba(255,255,255,.4);
   border-radius: 14px;
   background: #f5f7fb;
@@ -64,7 +64,7 @@
 .student-id-card {
   position: relative;
   container-type: inline-size;
-  width: min(960px, 100%);
+  width: min(960px, calc((100vh - 122px) * 1.6), 100%);
   aspect-ratio: 1.6;
   overflow: hidden;
   margin-inline: auto;
@@ -330,7 +330,8 @@
   bottom: -0.6cqw;
   object-fit: contain;
   mix-blend-mode: multiply;
-  opacity: 0.94;
+  filter: contrast(1.08) brightness(1.06);
+  opacity: 0.96;
   transform: translateX(-50%);
 }
 
@@ -500,7 +501,7 @@
   .student-id-row dd { font-size: 19.5px !important; line-height: 1.38 !important; }
   .student-id-auth-marks { height: 110px !important; margin-bottom: -14px !important; }
   .student-id-seal { width: 109px !important; height: 109px !important; bottom: -8px !important; }
-  .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; object-fit: contain !important; }
+  .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; filter: contrast(1.08) brightness(1.06) !important; object-fit: contain !important; }
   .student-id-sign-svg { width: 182px !important; height: 56px !important; margin-bottom: 2px !important; }
   .student-id-signature p { font-size: 19px !important; white-space: nowrap !important; }
   .student-id-footer > span { font-size: 14px !important; gap: 9px !important; }

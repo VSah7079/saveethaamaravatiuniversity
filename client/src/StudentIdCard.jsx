@@ -148,7 +148,7 @@ function StudentIdCard({ student, onClose }) {
         .student-id-signature p { font-size: 19px !important; white-space: nowrap !important; }
         .student-id-auth-marks { height: 110px !important; margin-bottom: -14px !important; }
         .student-id-seal { width: 109px !important; height: 109px !important; bottom: -8px !important; }
-        .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; object-fit: contain !important; }
+        .student-id-seal-img { width: 120px !important; height: 120px !important; bottom: -6px !important; mix-blend-mode: multiply !important; filter: contrast(1.08) brightness(1.06) !important; object-fit: contain !important; }
         .student-id-sign-svg { width: 182px !important; height: 56px !important; margin-bottom: 2px !important; }
         .student-id-footer > span { font-size: 14px !important; gap: 9px !important; }
         .student-id-footer-contact { gap: 12px !important; }
@@ -185,14 +185,14 @@ function StudentIdCard({ student, onClose }) {
         </div>
 
         <article ref={cardRef} className="student-id-card" aria-label={`Student ID card for ${studentName}`}>
-          <img className="student-id-watermark" src="/images/student-id-crest.png" alt="" aria-hidden="true" />
+          <img className="student-id-watermark" src="/images/student-id-crest.png?v=2" alt="" aria-hidden="true" />
           <div className="student-id-accent" aria-hidden="true" />
 
           <header className="student-id-header">
             <div className="student-id-header-left" aria-hidden="true" />
             <div className="student-id-header-main">
               <div className="student-id-crest-panel">
-                <img className="student-id-logo" src="/images/student-id-crest.png" alt="Saveetha Amaravati University crest" />
+                <img className="student-id-logo" src="/images/student-id-crest.png?v=2" alt="Saveetha Amaravati University crest" />
               </div>
               <div className="student-id-university">
                 <h3>
